@@ -75,6 +75,33 @@ function escapeHtml(value) {
     .replaceAll("'", "&#039;");
 }
 
+function markdownToPlainText(value) {
+  const headers = [
+    "Resumen para cliente",
+    "Valor principal",
+    "Importe y entrega",
+    "Siguiente paso",
+  ];
+  const headerPattern = new RegExp(`^(?:${headers.join("|")})\\s*$`, "im");
+  let text = value
+    .replace(/^###\s+/gm, "")
+    .replace(/^##\s+/gm, "")
+    .replace(/^#\s+/gm, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+  text = text
+    .split("\n")
+    .filter(line => !headerPattern.test(line.trim()))
+    .join("\n")
+    .replace(/^[-*•]\s+/gm, "")
+    .replace(/^\d+\.\s+/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return text;
+}
+
 function renderMarkdown(value) {
   const lines = escapeHtml(value).split("\n");
   const html = [];
@@ -90,10 +117,43 @@ function renderMarkdown(value) {
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/\*([^*]+)\*/g, "<em>$1</em>");
 
+  let tableRows = null;
+  const flushTable = () => {
+    if (!tableRows || tableRows.length < 2) {
+      tableRows = null;
+      return;
+    }
+    const headerCells = tableRows[0].split("|").filter(c => c.trim()).map(c => inline(c.trim()));
+    const bodyRows = tableRows.slice(2).filter(r => !/^[-| ]+$/.test(r.replace(/\|/g, "")));
+    let tableHtml = "<table><thead><tr>";
+    headerCells.forEach(c => { tableHtml += `<th>${c}</th>`; });
+    tableHtml += "</tr></thead><tbody>";
+    bodyRows.forEach(row => {
+      const cells = row.split("|").filter(c => c.trim()).map(c => inline(c.trim()));
+      tableHtml += "<tr>";
+      cells.forEach(c => { tableHtml += `<td>${c}</td>`; });
+      tableHtml += "</tr>";
+    });
+    tableHtml += "</tbody></table>";
+    html.push(tableHtml);
+    tableRows = null;
+  };
+
   lines.forEach(rawLine => {
     const line = rawLine.trim();
+    if (line.startsWith("|") && line.endsWith("|")) {
+      if (!tableRows) tableRows = [];
+      tableRows.push(line);
+      return;
+    }
+    flushTable();
     if (!line) {
       closeList();
+      return;
+    }
+    if (line.startsWith("#### ")) {
+      closeList();
+      html.push(`<h5>${inline(line.slice(5))}</h5>`);
       return;
     }
     if (line.startsWith("### ")) {
@@ -130,6 +190,7 @@ function renderMarkdown(value) {
     closeList();
     html.push(`<p>${inline(line)}</p>`);
   });
+  flushTable();
   closeList();
   return html.join("");
 }
@@ -158,11 +219,12 @@ async function api(path, options) {
   return response.json();
 }
 
-async function streamApi(path, payload, onChunk) {
+async function streamApi(path, payload, onChunk, signal) {
   const response = await fetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload || {}),
+    signal,
   });
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
@@ -177,6 +239,7 @@ async function streamApi(path, payload, onChunk) {
   while (true) {
     const { value, done } = await reader.read();
     if (done) break;
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     onChunk(decoder.decode(value, { stream: true }));
   }
   const tail = decoder.decode();
@@ -279,6 +342,8 @@ async function loadQuotes() {
 }
 
 function renderAll() {
+  message.textContent = "";
+  message.classList.remove("error");
   const filteredQuotes = getFilteredQuotes();
   renderSummary(currentQuotes);
   renderPipelineChart(currentQuotes);
@@ -304,11 +369,13 @@ function renderQuotes(quotes) {
         <button data-view="${quote.id}">Ver detalle</button>
         <button data-ai-summary="${quote.id}">Resumen IA</button>
         <button data-ai-followup="${quote.id}">Email IA</button>
-        <button data-edit="${quote.id}">Editar</button>
         <button data-duplicate="${quote.id}">Duplicar</button>
         <a class="buttonLink" href="/api/quotes/${quote.id}/pdf" target="_blank" rel="noreferrer">Exportar PDF</a>
         <a class="buttonLink" href="/api/quotes/${quote.id}/excel" target="_blank" rel="noreferrer">Exportar Excel</a>
-        <button class="deleteAction" data-delete="${quote.id}">Eliminar</button>
+        <div class="actionGroup">
+          <button class="editAction" data-edit="${quote.id}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg> Editar</button>
+          <button class="deleteAction" data-delete="${quote.id}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg> Eliminar</button>
+        </div>
       </div>
     </article>
   `).join("") : "<p>No hay presupuestos con esos filtros.</p>";
@@ -623,6 +690,28 @@ function exportFiltered(format) {
   window.open(`${path}?${filteredQueryString()}`, "_blank", "noopener,noreferrer");
 }
 
+let aiLoading = false;
+let currentController = null;
+function abortStream() {
+  if (currentController) {
+    currentController.abort();
+    currentController = null;
+  }
+}
+function setAiLoading(loading) {
+  aiLoading = loading;
+  const elements = [
+    aiChatInput,
+    aiChatForm.querySelector("button[type='submit']"),
+    summarizeDraftButton,
+    aiAnalyzeButton,
+    ...document.querySelectorAll("[data-ai-summary], [data-ai-followup]"),
+  ];
+  elements.forEach(el => { if (el) el.disabled = loading; });
+  const stopBtn = document.querySelector("#stopAiButton");
+  if (stopBtn) stopBtn.hidden = !loading;
+}
+
 function setAiDrawerOpen(isOpen) {
   aiDrawer.classList.toggle("isOpen", isOpen);
   aiDrawer.setAttribute("aria-hidden", String(!isOpen));
@@ -669,30 +758,49 @@ async function runAnalysisChat() {
     `Analiza ${filtered.length} presupuesto${filtered.length === 1 ? "" : "s"} visibles y dime cuáles son prioritarios.`
   );
   const answer = appendDrawerMessage("assistant", "");
+  abortStream();
+  currentController = new AbortController();
+  setAiLoading(true);
   try {
-    await streamApi("/api/ai/analyze/stream", filteredAiPayload(), chunk => appendMarkdownChunk(answer, chunk));
+    await streamApi("/api/ai/analyze/stream", filteredAiPayload(), chunk => appendMarkdownChunk(answer, chunk), currentController.signal);
   } catch (error) {
-    appendMarkdownChunk(answer, error.message);
+    if (error.name !== "AbortError") appendMarkdownChunk(answer, error.message);
+  } finally {
+    currentController = null;
+    setAiLoading(false);
   }
 }
 
 async function openEmailAi(quoteId) {
   const quote = currentQuotes.find(item => item.id === Number(quoteId));
   emailDialogTitle.textContent = quote ? `Email para ${quote.client_name}` : "Seguimiento comercial";
-  emailState.textContent = "Redactando email con Llama 3.1:8B...";
+  emailState.textContent = "Cargando datos en el modelo...";
   emailState.hidden = false;
   emailOutput.value = "";
   emailDialog.showModal();
+  abortStream();
+  currentController = new AbortController();
+  setAiLoading(true);
+  let hasStarted = false;
   try {
-    emailState.hidden = true;
     await streamApi(`/api/quotes/${quoteId}/ai-followup/stream`, {}, chunk => {
+      if (currentController?.signal.aborted) return;
+      if (!hasStarted) {
+        hasStarted = true;
+        emailState.hidden = true;
+      }
       emailOutput.value += chunk;
       emailOutput.scrollTop = emailOutput.scrollHeight;
-    });
+    }, currentController.signal);
     emailOutput.focus();
   } catch (error) {
-    emailState.hidden = false;
+    if (error.name === "AbortError") return;
+    if (!hasStarted) emailState.textContent = error.message;
+    else emailState.hidden = false;
     emailState.textContent = error.message;
+  } finally {
+    currentController = null;
+    setAiLoading(false);
   }
 }
 
@@ -702,10 +810,16 @@ async function openSummaryChat(quoteId) {
   aiDrawerMessages.innerHTML = "";
   appendDrawerMessage("user", `Resume el presupuesto ${quote ? quote.number : ""} y dime el siguiente paso recomendado.`);
   const answer = appendDrawerMessage("assistant", "");
+  abortStream();
+  currentController = new AbortController();
+  setAiLoading(true);
   try {
-    await streamApi(`/api/quotes/${quoteId}/ai-summary/stream`, {}, chunk => appendMarkdownChunk(answer, chunk));
+    await streamApi(`/api/quotes/${quoteId}/ai-summary/stream`, {}, chunk => appendMarkdownChunk(answer, chunk), currentController.signal);
   } catch (error) {
-    appendMarkdownChunk(answer, error.message);
+    if (error.name !== "AbortError") appendMarkdownChunk(answer, error.message);
+  } finally {
+    currentController = null;
+    setAiLoading(false);
   }
 }
 
@@ -714,29 +828,45 @@ async function summarizeDraftQuote() {
     showMessage("Guarda primero el nuevo cliente o selecciona uno existente.", true);
     return;
   }
-  setAiDrawerOpen(true);
-  aiDrawerMessages.innerHTML = "";
-  appendDrawerMessage("user", "Resume el presupuesto que estoy creando o editando y dame el siguiente paso recomendado.");
-  const answer = appendDrawerMessage("assistant", "");
+  const textarea = quoteForm.elements.notes;
+  textarea.value = "Generando resumen con Llama 3.1:8B...";
+  abortStream();
+  currentController = new AbortController();
+  setAiLoading(true);
   try {
-    await streamApi("/api/ai/quote-draft-summary/stream", quotePayloadFromForm(), chunk => appendMarkdownChunk(answer, chunk));
+    let text = "";
+    await streamApi("/api/ai/quote-draft-summary/stream", quotePayloadFromForm(), chunk => {
+      if (currentController?.signal.aborted) return;
+      text += chunk;
+      textarea.value = markdownToPlainText(text);
+    }, currentController.signal);
   } catch (error) {
-    appendMarkdownChunk(answer, error.message);
+    if (error.name === "AbortError") return;
+    textarea.value = `Error: ${error.message}`;
+  } finally {
+    currentController = null;
+    setAiLoading(false);
   }
 }
 
 async function sendChatMessage(event) {
   event.preventDefault();
   const text = aiChatInput.value.trim();
-  if (!text) return;
+  if (!text || aiLoading) return;
   aiChatInput.value = "";
   setAiDrawerOpen(true);
   appendDrawerMessage("user", text);
   const answer = appendDrawerMessage("assistant", "");
+  abortStream();
+  currentController = new AbortController();
+  setAiLoading(true);
   try {
-    await streamApi("/api/ai/chat", filteredAiPayload({ message: text }), chunk => appendMarkdownChunk(answer, chunk));
+    await streamApi("/api/ai/chat", filteredAiPayload({ message: text }), chunk => appendMarkdownChunk(answer, chunk), currentController.signal);
   } catch (error) {
-    appendMarkdownChunk(answer, error.message);
+    if (error.name !== "AbortError") appendMarkdownChunk(answer, error.message);
+  } finally {
+    currentController = null;
+    setAiLoading(false);
   }
 }
 
@@ -818,12 +948,18 @@ templateList.addEventListener("click", async event => {
     showMessage(error.message, true);
   }
 });
+document.querySelector("#stopAiButton").addEventListener("click", abortStream);
+window.addEventListener("beforeunload", abortStream);
 newQuoteButton.addEventListener("click", () => {
   resetQuoteForm();
   openQuoteEditor("create");
 });
-closeEditor.addEventListener("click", closeQuoteEditor);
+closeEditor.addEventListener("click", () => {
+  abortStream();
+  closeQuoteEditor();
+});
 cancelEdit.addEventListener("click", () => {
+  abortStream();
   resetQuoteForm();
   closeQuoteEditor();
 });
@@ -836,7 +972,13 @@ closeModal.addEventListener("click", () => quoteDialog.close());
 aiAnalyzeButton.addEventListener("click", runAnalysisChat);
 exportPdfButton.addEventListener("click", () => exportFiltered("pdf"));
 exportExcelButton.addEventListener("click", () => exportFiltered("excel"));
-closeAiDrawer.addEventListener("click", () => setAiDrawerOpen(false));
+closeAiDrawer.addEventListener("click", () => {
+  abortStream();
+  setAiDrawerOpen(false);
+});
+document.querySelector("#toggleAiDrawer").addEventListener("click", () => {
+  setAiDrawerOpen(aiDrawer.classList.contains("isOpen") ? false : true);
+});
 aiChatForm.addEventListener("submit", sendChatMessage);
 aiChatInput.addEventListener("keydown", event => {
   if (event.key === "Enter" && !event.shiftKey) {
@@ -844,7 +986,10 @@ aiChatInput.addEventListener("keydown", event => {
     aiChatForm.requestSubmit();
   }
 });
-closeEmailDialog.addEventListener("click", () => emailDialog.close());
+closeEmailDialog.addEventListener("click", () => {
+  abortStream();
+  emailDialog.close();
+});
 copyEmailButton.addEventListener("click", copyEmailText);
 
 loadSettings().then(loadClients).then(loadItemsAsLines).then(loadQuotes).catch(error => showMessage(error.message, true));

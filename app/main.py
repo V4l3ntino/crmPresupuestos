@@ -672,7 +672,10 @@ def ai_analyze(payload: AiPromptIn) -> dict[str, str]:
         "Prioriza contactar oportunidades enviadas, cerrar fechas de entrega y revisar presupuestos rechazados para ajustar propuesta."
     )
     prompt = (
-        "Actua como consultor comercial senior dentro de un CRM de presupuestos. Analiza estos presupuestos filtrados en espanol. "
+        "Actua como consultor comercial senior dentro de un CRM de presupuestos. "
+        f"Hay exactamente {len(quotes)} presupuestos visibles, {accepted} aceptados, con un importe total de {total:.2f} {CURRENCY}. "
+        "Analiza estos presupuestos filtrados en espanol usando SOLO los datos reales que te doy. "
+        "NO uses '[insertar...]' ni placeholders ni texto generico. Escribe numeros reales del contexto. "
         "Devuelve una respuesta clara con estas secciones: Resumen rapido, Presupuestos prioritarios, Riesgos, Siguiente accion. "
         "En prioridades, ordena por probabilidad de cierre, estado, importe, antiguedad y fecha de entrega. "
         "Usa bullets accionables y tono directo:\n\n"
@@ -693,7 +696,10 @@ def ai_analyze_stream(payload: AiPromptIn) -> StreamingResponse:
         "Prioriza contactar oportunidades enviadas, cerrar fechas de entrega y revisar presupuestos rechazados para ajustar propuesta."
     )
     prompt = (
-        "Actua como consultor comercial senior dentro de un CRM de presupuestos. Analiza estos presupuestos filtrados en espanol. "
+        "Actua como consultor comercial senior dentro de un CRM de presupuestos. "
+        f"Hay exactamente {len(quotes)} presupuestos visibles, {accepted} aceptados, con un importe total de {total:.2f} {CURRENCY}. "
+        "Analiza estos presupuestos filtrados en espanol usando SOLO los datos reales que te doy. "
+        "NO uses '[insertar...]' ni placeholders ni texto generico. Escribe numeros reales del contexto. "
         "Devuelve markdown claro con secciones: ## Resumen rapido, ## Presupuestos prioritarios, ## Riesgos, ## Siguiente accion. "
         "En prioridades, ordena por probabilidad de cierre, estado, importe, antiguedad y fecha de entrega. "
         "Usa bullets accionables y tono directo:\n\n"
@@ -724,9 +730,12 @@ def ai_quote_draft_summary_stream(payload: QuoteIn) -> StreamingResponse:
         context, client_name = quote_payload_context(conn, payload)
     fallback = f"Resumen del presupuesto para {client_name}: propuesta por revisar con entrega prevista el {payload.delivery_date}."
     prompt = (
-        "Resume este presupuesto en borrador en español. Devuelve markdown claro con: "
-        "## Resumen para cliente, ## Valor principal, ## Importe y entrega, ## Siguiente paso. "
-        "Sé breve, comercial y útil para explicar la propuesta antes de guardarla:\n\n"
+        "Redacta las notas de este presupuesto en español como si fuera un texto escrito por un comercial. "
+        "IMPORTANTE: NO incluyas encabezados de ningún tipo (ni 'Resumen para cliente', ni 'Valor principal', ni 'Importe y entrega', ni 'Siguiente paso', ni ningun otro). "
+        "NO uses markdown, ni asteriscos, ni guiones, ni numeros con punto. "
+        "Escribe en 3 o 4 parrafos naturales y fluidos, como si fuera un texto real de condiciones comerciales. "
+        "Incluye: que incluye la propuesta, el importe total y plazo de entrega, y un cierre que sea una afirmacion o propuesta, nunca una pregunta. "
+        "No termines con una pregunta.\n\n"
         f"{context}"
     )
     return StreamingResponse(ollama_stream(prompt, fallback), media_type="text/plain; charset=utf-8")

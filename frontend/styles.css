@@ -60,6 +60,11 @@ button,
   background: #1f6f64;
   color: white;
 }
+button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
 .ghostButton,
 .buttonLink {
   display: inline-flex;
@@ -76,6 +81,28 @@ button,
   font-weight: 800;
 }
 #message.error { color: #9b2d24; }
+.toggleAiDrawer {
+  position: fixed;
+  z-index: 19;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px 0 0 8px;
+  background: #1f6f64;
+  color: white;
+  box-shadow: -2px 0 8px rgba(32,36,44,.14);
+  cursor: pointer;
+  transition: right .24s ease;
+}
+.toggleAiDrawer:hover { background: #185a50; }
+.aiDrawer.isOpen ~ .toggleAiDrawer { right: min(430px, 100%); }
+
 .dashboard {
   display: grid;
   gap: 16px;
@@ -144,6 +171,26 @@ button,
 .markdownBody ul {
   margin: 0;
 }
+.markdownBody table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.markdownBody th,
+.markdownBody td {
+  padding: 8px 10px;
+  border: 1px solid #ccd4ca;
+  text-align: left;
+  vertical-align: top;
+}
+.markdownBody th {
+  background: #e9eee8;
+  font-weight: 900;
+  color: #253039;
+}
+.markdownBody td {
+  background: #ffffff;
+}
 .markdownBody h3 {
   color: #1f6f64;
   font-size: 17px;
@@ -151,6 +198,10 @@ button,
 .markdownBody h4 {
   color: #253039;
   font-size: 15px;
+}
+.markdownBody h5 {
+  color: #3f4a52;
+  font-size: 14px;
 }
 .markdownBody ul {
   display: grid;
@@ -180,10 +231,20 @@ button,
   padding: 10px 11px;
   resize: vertical;
 }
-.aiChatForm button {
+.aiChatActions {
+  display: flex;
+  gap: 8px;
   align-self: end;
+}
+.aiChatActions button {
   min-height: 48px;
 }
+.stopButton {
+  background: #8f2424;
+  color: white;
+}
+.stopButton:hover { background: #751e18; }
+.stopButton[hidden] { display: none; }
 .aiState {
   color: #53706e;
   font-size: 14px;
@@ -350,6 +411,9 @@ textarea { min-height: 116px; resize: vertical; }
 .actions { margin-top: 14px; }
 .actions button,
 .actions .buttonLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   min-height: 38px;
   padding: 9px 11px;
   background: #eef1ed;
@@ -383,7 +447,16 @@ textarea { min-height: 116px; resize: vertical; }
   cursor: default;
   opacity: 1;
 }
+.actions button.editAction { background: #e1eaf2; color: #2d5391; }
+.actions button.editAction:hover { background: #cddceb; }
 .actions button.deleteAction { background: #8f2424; color: white; }
+.actionGroup {
+  display: flex;
+  gap: 8px;
+  margin-left: 4px;
+  padding-left: 12px;
+  border-left: 1px solid #ccd4ca;
+}
 dialog {
   width: min(900px, calc(100% - 24px));
   max-height: calc(100dvh - 28px);
@@ -653,7 +726,28 @@ form { display: grid; gap: 16px; }
   .appHeader { align-items: stretch; flex-direction: column; gap: 12px; }
   .headerActions { display: grid; grid-template-columns: 1fr 1fr; }
   .headerActions button { width: 100%; }
-  .aiDrawer {
+.toggleAiDrawer {
+  position: fixed;
+  z-index: 19;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 48px;
+  padding: 0;
+  border-radius: 8px 0 0 8px;
+  background: #1f6f64;
+  color: white;
+  box-shadow: -2px 0 8px rgba(32,36,44,.14);
+  cursor: pointer;
+  transition: right .24s ease;
+}
+.toggleAiDrawer:hover { background: #185a50; }
+.aiDrawer.isOpen ~ .toggleAiDrawer { right: min(430px, 100%); }
+
+.aiDrawer {
     width: 100%;
     padding: 14px;
   }
@@ -664,8 +758,11 @@ form { display: grid; gap: 16px; }
   .aiChatForm {
     grid-template-columns: 1fr;
   }
-  .aiChatForm button {
-    width: 100%;
+  .aiChatActions {
+    flex-direction: row;
+  }
+  .aiChatActions button {
+    flex: 1;
   }
   h1 { font-size: 26px; }
   .dashboard { padding: 16px 0; }
@@ -686,6 +783,16 @@ form { display: grid; gap: 16px; }
   }
   .actions button,
   .actions .buttonLink { width: 100%; }
+  .actionGroup {
+    grid-column: 1 / -1;
+    border-left: 0;
+    margin-left: 0;
+    padding-left: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .actionGroup button { width: 100%; }
   dialog,
   .editorDialog {
     width: 100%;
