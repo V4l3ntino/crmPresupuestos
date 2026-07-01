@@ -1,0 +1,14 @@
+services:
+  demo2:
+    build: .
+    container_name: demo2-presupuestos
+    env_file:
+      - .env
+    ports:
+      - "${PORT:-8012}:8012"
+    volumes:
+      - demo2_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  demo2_data:

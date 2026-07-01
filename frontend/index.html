@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Demo 2 - Presupuestos</title>
+    <link rel="stylesheet" href="/assets/styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="appHeader">
+        <div>
+          <p>CRM + presupuestos</p>
+          <h1>Pipeline comercial</h1>
+        </div>
+        <div class="headerActions">
+          <button id="printButton" class="ghostButton">Imprimir</button>
+          <button id="newQuoteButton" class="primaryButton">+ Nuevo presupuesto</button>
+        </div>
+      </header>
+
+      <p id="message" aria-live="polite"></p>
+
+      <section class="dashboard">
+        <div class="sectionHead">
+          <div>
+            <h2>Resumen comercial</h2>
+            <span id="pipelineHint">0 presupuestos</span>
+          </div>
+          <div id="companyBox" class="companyBox"></div>
+        </div>
+        <div id="summary" class="summary"></div>
+        <div id="pipelineChart" class="pipelineChart"></div>
+      </section>
+
+      <section class="listPanel">
+        <div class="listToolbar">
+          <div>
+            <h2>Presupuestos</h2>
+            <p>Busca oportunidades, cambia estados y exporta propuestas.</p>
+          </div>
+          <div class="filters">
+            <input id="searchInput" placeholder="Buscar cliente, título o texto" />
+            <select id="statusFilter">
+              <option value="">Todos los estados</option>
+              <option value="draft">Borrador</option>
+              <option value="sent">Enviado</option>
+              <option value="accepted">Aceptado</option>
+              <option value="rejected">Rechazado</option>
+            </select>
+          </div>
+        </div>
+        <div id="quotes" class="quotes"></div>
+      </section>
+
+      <dialog id="quoteEditorDialog" class="editorDialog">
+        <div class="modalHead">
+          <div>
+            <p class="eyebrow" id="editorEyebrow">Nuevo presupuesto</p>
+            <h2 id="editorTitle">Crear presupuesto</h2>
+          </div>
+          <button type="button" id="closeEditor" class="ghostButton">Cerrar</button>
+        </div>
+
+        <form id="quoteForm">
+          <input type="hidden" name="quote_id" />
+
+          <section class="formSection">
+            <div class="formSectionHead">
+              <span>1</span>
+              <div>
+                <h3>Cliente</h3>
+                <p>Selecciona un cliente existente o crea uno nuevo solo cuando haga falta.</p>
+              </div>
+            </div>
+            <label>Cliente<select id="clientSelect" name="client_id"></select></label>
+
+            <div id="clientForm" class="clientQuickCreate">
+              <h4>Crear nuevo cliente</h4>
+              <div class="formPair">
+                <input name="name" placeholder="Nombre" required />
+                <input name="email" type="email" placeholder="Email" required />
+              </div>
+              <div class="formPair">
+                <input name="company" placeholder="Empresa" />
+                <input name="phone" placeholder="Teléfono" />
+              </div>
+              <button type="button" id="saveClientButton">Guardar cliente</button>
+            </div>
+          </section>
+
+          <section class="formSection">
+            <div class="formSectionHead">
+              <span>2</span>
+              <div>
+                <h3>Datos del presupuesto</h3>
+                <p>Título, validez e impuestos aplicados.</p>
+              </div>
+            </div>
+            <label>Título<input name="title" value="Proyecto web y automatización" required /></label>
+            <div class="formPair">
+              <label>Validez días<input name="valid_days" type="number" value="15" min="1" max="90" /></label>
+              <label>IVA %<input name="tax_rate" type="number" value="21" min="0" max="100" step="0.1" /></label>
+            </div>
+          </section>
+
+          <section class="formSection">
+            <div class="formSectionHead">
+              <span>3</span>
+              <div>
+                <h3>Conceptos</h3>
+                <p>Añade partidas manualmente o busca servicios guardados como plantilla.</p>
+              </div>
+            </div>
+            <div class="conceptActions">
+              <button type="button" id="addLine" class="primaryButton">+ Añadir línea</button>
+              <button type="button" id="openTemplates" class="ghostButton">Buscar plantillas</button>
+            </div>
+            <div id="lines"></div>
+          </section>
+
+          <section class="formSection">
+            <div class="formSectionHead">
+              <span>4</span>
+              <div>
+                <h3>Notas y resumen</h3>
+                <p>Condiciones, próximos pasos y mensaje de cierre.</p>
+              </div>
+            </div>
+            <label>Notas<textarea name="notes" rows="4">Incluye reunión inicial, entrega documentada y soporte de arranque.</textarea></label>
+          </section>
+
+          <div class="stickySubmit">
+            <button type="button" id="cancelEdit" class="ghostButton" hidden>Cancelar edición</button>
+            <button type="submit" id="submitQuote" class="primaryButton">Crear presupuesto</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="quoteDialog">
+        <div class="modalHead">
+          <h2 id="modalTitle">Detalle del presupuesto</h2>
+          <button type="button" id="closeModal" class="ghostButton">Cerrar</button>
+        </div>
+        <div id="quoteDetail"></div>
+      </dialog>
+
+      <dialog id="templateDialog" class="templateDialog">
+        <div class="modalHead">
+          <div>
+            <p class="eyebrow">Plantillas guardadas</p>
+            <h2>Insertar servicio</h2>
+          </div>
+          <div class="modalActions">
+            <button type="button" id="toggleTemplateForm" class="primaryButton">+ Nueva plantilla</button>
+            <button type="button" id="closeTemplates" class="ghostButton">Cerrar</button>
+          </div>
+        </div>
+        <form id="templateForm" class="templateForm" hidden>
+          <div class="formPair">
+            <label>Nombre<input name="name" placeholder="Ej. Auditoría web" required /></label>
+            <label>Precio<input name="unit_price" type="number" min="0" step="0.01" placeholder="350" required /></label>
+          </div>
+          <label>Descripción<input name="description" placeholder="Describe el servicio que se insertará como concepto" required /></label>
+          <div class="templateFormActions">
+            <button type="button" id="cancelTemplateForm" class="ghostButton">Cancelar</button>
+            <button type="submit" class="primaryButton">Guardar plantilla</button>
+          </div>
+        </form>
+        <input id="templateSearch" placeholder="Buscar por nombre, descripción o precio" />
+        <div id="templateList" class="templateList"></div>
+      </dialog>
+    </main>
+    <script src="/assets/app.js"></script>
+  </body>
+</html>
