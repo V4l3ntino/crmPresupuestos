@@ -4,11 +4,11 @@ const clientSelect = document.querySelector("#clientSelect");
 const quotesEl = document.querySelector("#quotes");
 const linesEl = document.querySelector("#lines");
 const message = document.querySelector("#message");
-const printButton = document.querySelector("#printButton");
 const summaryEl = document.querySelector("#summary");
 const pipelineHint = document.querySelector("#pipelineHint");
 const submitQuote = document.querySelector("#submitQuote");
 const cancelEdit = document.querySelector("#cancelEdit");
+const summarizeDraftButton = document.querySelector("#summarizeDraftButton");
 const searchInput = document.querySelector("#searchInput");
 const statusFilter = document.querySelector("#statusFilter");
 const pipelineChart = document.querySelector("#pipelineChart");
@@ -30,6 +30,20 @@ const templateList = document.querySelector("#templateList");
 const toggleTemplateForm = document.querySelector("#toggleTemplateForm");
 const templateForm = document.querySelector("#templateForm");
 const cancelTemplateForm = document.querySelector("#cancelTemplateForm");
+const aiAnalyzeButton = document.querySelector("#aiAnalyzeButton");
+const exportPdfButton = document.querySelector("#exportPdfButton");
+const exportExcelButton = document.querySelector("#exportExcelButton");
+const aiDrawer = document.querySelector("#aiDrawer");
+const aiDrawerMessages = document.querySelector("#aiDrawerMessages");
+const closeAiDrawer = document.querySelector("#closeAiDrawer");
+const aiChatForm = document.querySelector("#aiChatForm");
+const aiChatInput = document.querySelector("#aiChatInput");
+const emailDialog = document.querySelector("#emailDialog");
+const emailDialogTitle = document.querySelector("#emailDialogTitle");
+const emailState = document.querySelector("#emailState");
+const emailOutput = document.querySelector("#emailOutput");
+const closeEmailDialog = document.querySelector("#closeEmailDialog");
+const copyEmailButton = document.querySelector("#copyEmailButton");
 
 let currentQuotes = [];
 let currentItems = [];
@@ -61,9 +75,74 @@ function escapeHtml(value) {
     .replaceAll("'", "&#039;");
 }
 
+function renderMarkdown(value) {
+  const lines = escapeHtml(value).split("\n");
+  const html = [];
+  let inList = false;
+  const closeList = () => {
+    if (inList) {
+      html.push("</ul>");
+      inList = false;
+    }
+  };
+  const inline = line => line
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*([^*]+)\*/g, "<em>$1</em>");
+
+  lines.forEach(rawLine => {
+    const line = rawLine.trim();
+    if (!line) {
+      closeList();
+      return;
+    }
+    if (line.startsWith("### ")) {
+      closeList();
+      html.push(`<h4>${inline(line.slice(4))}</h4>`);
+      return;
+    }
+    if (line.startsWith("## ")) {
+      closeList();
+      html.push(`<h3>${inline(line.slice(3))}</h3>`);
+      return;
+    }
+    if (line.startsWith("# ")) {
+      closeList();
+      html.push(`<h3>${inline(line.slice(2))}</h3>`);
+      return;
+    }
+    if (/^[-*]\s+/.test(line)) {
+      if (!inList) {
+        html.push("<ul>");
+        inList = true;
+      }
+      html.push(`<li>${inline(line.replace(/^[-*]\s+/, ""))}</li>`);
+      return;
+    }
+    if (/^\d+\.\s+/.test(line)) {
+      if (!inList) {
+        html.push("<ul>");
+        inList = true;
+      }
+      html.push(`<li>${inline(line.replace(/^\d+\.\s+/, ""))}</li>`);
+      return;
+    }
+    closeList();
+    html.push(`<p>${inline(line)}</p>`);
+  });
+  closeList();
+  return html.join("");
+}
+
 function formatDate(value) {
   if (!value) return "Sin fecha";
   return new Intl.DateTimeFormat("es-ES", { dateStyle: "medium" }).format(new Date(value));
+}
+
+function defaultDeliveryDate() {
+  const date = new Date();
+  date.setDate(date.getDate() + 15);
+  return date.toISOString().slice(0, 10);
 }
 
 async function api(path, options) {
@@ -77,6 +156,31 @@ async function api(path, options) {
   }
   if (response.status === 204) return null;
   return response.json();
+}
+
+async function streamApi(path, payload, onChunk) {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload || {}),
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.detail || "Error inesperado");
+  }
+  if (!response.body) {
+    onChunk(await response.text());
+    return;
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    onChunk(decoder.decode(value, { stream: true }));
+  }
+  const tail = decoder.decode();
+  if (tail) onChunk(tail);
 }
 
 function showMessage(text, isError = false) {
@@ -102,11 +206,20 @@ function addLine(description = "", quantity = 1, unitPrice = 0) {
   row.className = "line";
   row.innerHTML = `
     <label>Concepto<input name="description" placeholder="Servicio o partida" value="${escapeHtml(description)}" required /></label>
-    <label>Cantidad<input name="quantity" type="number" min="0.1" step="0.1" value="${quantity}" required /></label>
+    <label>Cantidad<input name="quantity" type="number" min="1" step="1" value="${parseInt(quantity, 10) || 1}" required /></label>
     <label>Precio<input name="unit_price" type="number" min="0" step="0.01" value="${unitPrice}" required /></label>
+    <div class="lineTotal"><span>Precio Total</span><strong>${money((parseInt(quantity, 10) || 1) * Number(unitPrice || 0))}</strong></div>
     <button type="button" class="removeLine" aria-label="Eliminar línea">Eliminar línea</button>
   `;
   linesEl.appendChild(row);
+}
+
+function updateLineTotals() {
+  linesEl.querySelectorAll(".line").forEach(row => {
+    const quantity = parseInt(row.querySelector("[name='quantity']").value, 10) || 0;
+    const price = Number(row.querySelector("[name='unit_price']").value) || 0;
+    row.querySelector(".lineTotal strong").textContent = money(quantity * price);
+  });
 }
 
 function getFilteredQuotes() {
@@ -134,6 +247,7 @@ async function loadSettings() {
     <span>${escapeHtml(company.tax_id || "")} · ${escapeHtml(company.email || "")} · ${escapeHtml(company.phone || "")}</span>
   `;
   quoteForm.elements.tax_rate.value = currentSettings.tax_rate ?? 21;
+  quoteForm.elements.delivery_date.min = new Date().toISOString().slice(0, 10);
 }
 
 async function loadClients() {
@@ -184,13 +298,16 @@ function renderQuotes(quotes) {
       </div>
       <ul>${quote.lines.map(line => `<li>${escapeHtml(line.description)}: ${line.quantity} x ${money(line.unit_price)} = ${money(line.total)}</li>`).join("")}</ul>
       ${quote.notes ? `<div class="quoteNotes"><span>Notas</span><p>${escapeHtml(quote.notes)}</p></div>` : ""}
-      <p class="meta">Subtotal ${money(quote.subtotal)} · IVA ${money(quote.tax_amount)} · válido ${quote.valid_days} días</p>
+      <p class="meta">Subtotal ${money(quote.subtotal)} · IVA ${money(quote.tax_amount)} · entrega ${formatDate(quote.delivery_date)}</p>
       <div class="actions">
         ${renderStatusActions(quote)}
         <button data-view="${quote.id}">Ver detalle</button>
+        <button data-ai-summary="${quote.id}">Resumen IA</button>
+        <button data-ai-followup="${quote.id}">Email IA</button>
         <button data-edit="${quote.id}">Editar</button>
         <button data-duplicate="${quote.id}">Duplicar</button>
         <a class="buttonLink" href="/api/quotes/${quote.id}/pdf" target="_blank" rel="noreferrer">Exportar PDF</a>
+        <a class="buttonLink" href="/api/quotes/${quote.id}/excel" target="_blank" rel="noreferrer">Exportar Excel</a>
         <button class="deleteAction" data-delete="${quote.id}">Eliminar</button>
       </div>
     </article>
@@ -280,13 +397,13 @@ function quotePayloadFromForm() {
   const prices = form.getAll("unit_price");
   const lines = descriptions.map((description, index) => ({
     description,
-    quantity: Number(quantities[index]),
+    quantity: parseInt(quantities[index], 10),
     unit_price: Number(prices[index]),
   }));
   return {
     client_id: Number(form.get("client_id")),
     title: form.get("title"),
-    valid_days: Number(form.get("valid_days")),
+    delivery_date: form.get("delivery_date"),
     tax_rate: Number(form.get("tax_rate")),
     notes: form.get("notes"),
     lines,
@@ -307,7 +424,7 @@ function resetQuoteForm() {
   quoteForm.reset();
   quoteForm.elements.quote_id.value = "";
   quoteForm.elements.title.value = "Proyecto web y automatización";
-  quoteForm.elements.valid_days.value = "15";
+  quoteForm.elements.delivery_date.value = defaultDeliveryDate();
   quoteForm.elements.tax_rate.value = currentSettings.tax_rate ?? 21;
   linesEl.innerHTML = "";
   currentItems.slice(0, 2).forEach(item => addLine(item.description, 1, item.unit_price));
@@ -323,7 +440,7 @@ function fillQuoteForm(quote) {
   quoteForm.elements.quote_id.value = quote.id;
   quoteForm.elements.client_id.value = quote.client_id;
   quoteForm.elements.title.value = quote.title;
-  quoteForm.elements.valid_days.value = quote.valid_days;
+  quoteForm.elements.delivery_date.value = quote.delivery_date || defaultDeliveryDate();
   quoteForm.elements.tax_rate.value = quote.tax_rate;
   quoteForm.elements.notes.value = quote.notes || "";
   linesEl.innerHTML = "";
@@ -347,6 +464,7 @@ function showQuoteDetail(quote) {
       <section>
         <h3>Fechas</h3>
         <p>Creado: ${formatDate(quote.created_at)}</p>
+        <p>Entrega: ${formatDate(quote.delivery_date)}</p>
         <p>Enviado: ${formatDate(quote.sent_at)}</p>
         <p>Aceptado: ${formatDate(quote.accepted_at)}</p>
       </section>
@@ -361,7 +479,10 @@ function showQuoteDetail(quote) {
       <p>Total <strong>${money(quote.total)}</strong></p>
     </div>
     ${quote.notes ? `<div class="quoteNotes"><span>Notas</span><p>${escapeHtml(quote.notes)}</p></div>` : ""}
-    <div class="actions"><a class="buttonLink" href="/api/quotes/${quote.id}/pdf" target="_blank" rel="noreferrer">Descargar PDF</a></div>
+    <div class="actions">
+      <a class="buttonLink" href="/api/quotes/${quote.id}/pdf" target="_blank" rel="noreferrer">Descargar PDF</a>
+      <a class="buttonLink" href="/api/quotes/${quote.id}/excel" target="_blank" rel="noreferrer">Descargar Excel</a>
+    </div>
   `;
   quoteDialog.showModal();
 }
@@ -413,6 +534,8 @@ quotesEl.addEventListener("click", async event => {
   const deleteButton = event.target.closest("[data-delete]");
   const editButton = event.target.closest("[data-edit]");
   const viewButton = event.target.closest("[data-view]");
+  const aiSummary = event.target.closest("[data-ai-summary]");
+  const aiFollowup = event.target.closest("[data-ai-followup]");
   try {
     if (button) {
       await api(`/api/quotes/${button.dataset.id}/status`, {
@@ -435,6 +558,14 @@ quotesEl.addEventListener("click", async event => {
       showQuoteDetail(currentQuotes.find(item => item.id === Number(viewButton.dataset.view)));
       return;
     }
+    if (aiSummary) {
+      await openSummaryChat(aiSummary.dataset.aiSummary);
+      return;
+    }
+    if (aiFollowup) {
+      await openEmailAi(aiFollowup.dataset.aiFollowup);
+      return;
+    }
     if (deleteButton) {
       await deleteQuote(Number(deleteButton.dataset.delete));
     }
@@ -449,7 +580,7 @@ async function duplicateQuote(quoteId) {
   const payload = {
     client_id: quote.client_id,
     title: `${quote.title} (copia)`,
-    valid_days: quote.valid_days,
+    delivery_date: quote.delivery_date || defaultDeliveryDate(),
     tax_rate: quote.tax_rate,
     notes: quote.notes,
     lines: quote.lines.map(line => ({
@@ -473,6 +604,152 @@ async function deleteQuote(quoteId) {
   await loadQuotes();
 }
 
+function filteredQueryString() {
+  const filtered = getFilteredQuotes();
+  const params = new URLSearchParams();
+  if (filtered.length) params.set("ids", filtered.map(quote => quote.id).join(","));
+  if (statusFilter.value) params.set("status", statusFilter.value);
+  if (searchInput.value.trim()) params.set("q", searchInput.value.trim());
+  return params.toString();
+}
+
+function exportFiltered(format) {
+  const filtered = getFilteredQuotes();
+  if (!filtered.length) {
+    showMessage("No hay presupuestos visibles para exportar.", true);
+    return;
+  }
+  const path = format === "excel" ? "/api/quotes/excel" : "/api/quotes/pdf";
+  window.open(`${path}?${filteredQueryString()}`, "_blank", "noopener,noreferrer");
+}
+
+function setAiDrawerOpen(isOpen) {
+  aiDrawer.classList.toggle("isOpen", isOpen);
+  aiDrawer.setAttribute("aria-hidden", String(!isOpen));
+}
+
+function appendDrawerMessage(role, text) {
+  const messageEl = document.createElement("article");
+  messageEl.className = `drawerMessage ${role}`;
+  messageEl.innerHTML = `<span>${role === "user" ? "Tú" : "Llama 3.1:8B"}</span><div class="markdownBody"></div>`;
+  const body = messageEl.querySelector(".markdownBody");
+  body.dataset.raw = text;
+  body.innerHTML = role === "assistant" ? renderMarkdown(text) : `<p>${escapeHtml(text)}</p>`;
+  aiDrawerMessages.appendChild(messageEl);
+  aiDrawerMessages.scrollTop = aiDrawerMessages.scrollHeight;
+  return body;
+}
+
+function appendMarkdownChunk(target, chunk) {
+  target.dataset.raw = `${target.dataset.raw || ""}${chunk}`;
+  target.innerHTML = renderMarkdown(target.dataset.raw);
+  aiDrawerMessages.scrollTop = aiDrawerMessages.scrollHeight;
+}
+
+function filteredAiPayload(extra = {}) {
+  const filtered = getFilteredQuotes();
+  return {
+    ids: filtered.map(quote => quote.id),
+    status: statusFilter.value,
+    q: searchInput.value.trim(),
+    ...extra,
+  };
+}
+
+async function runAnalysisChat() {
+  const filtered = getFilteredQuotes();
+  if (!filtered.length) {
+    showMessage("No hay presupuestos visibles para analizar.", true);
+    return;
+  }
+  setAiDrawerOpen(true);
+  aiDrawerMessages.innerHTML = "";
+  appendDrawerMessage(
+    "user",
+    `Analiza ${filtered.length} presupuesto${filtered.length === 1 ? "" : "s"} visibles y dime cuáles son prioritarios.`
+  );
+  const answer = appendDrawerMessage("assistant", "");
+  try {
+    await streamApi("/api/ai/analyze/stream", filteredAiPayload(), chunk => appendMarkdownChunk(answer, chunk));
+  } catch (error) {
+    appendMarkdownChunk(answer, error.message);
+  }
+}
+
+async function openEmailAi(quoteId) {
+  const quote = currentQuotes.find(item => item.id === Number(quoteId));
+  emailDialogTitle.textContent = quote ? `Email para ${quote.client_name}` : "Seguimiento comercial";
+  emailState.textContent = "Redactando email con Llama 3.1:8B...";
+  emailState.hidden = false;
+  emailOutput.value = "";
+  emailDialog.showModal();
+  try {
+    emailState.hidden = true;
+    await streamApi(`/api/quotes/${quoteId}/ai-followup/stream`, {}, chunk => {
+      emailOutput.value += chunk;
+      emailOutput.scrollTop = emailOutput.scrollHeight;
+    });
+    emailOutput.focus();
+  } catch (error) {
+    emailState.hidden = false;
+    emailState.textContent = error.message;
+  }
+}
+
+async function openSummaryChat(quoteId) {
+  const quote = currentQuotes.find(item => item.id === Number(quoteId));
+  setAiDrawerOpen(true);
+  aiDrawerMessages.innerHTML = "";
+  appendDrawerMessage("user", `Resume el presupuesto ${quote ? quote.number : ""} y dime el siguiente paso recomendado.`);
+  const answer = appendDrawerMessage("assistant", "");
+  try {
+    await streamApi(`/api/quotes/${quoteId}/ai-summary/stream`, {}, chunk => appendMarkdownChunk(answer, chunk));
+  } catch (error) {
+    appendMarkdownChunk(answer, error.message);
+  }
+}
+
+async function summarizeDraftQuote() {
+  if (quoteForm.elements.client_id.value === "__new__") {
+    showMessage("Guarda primero el nuevo cliente o selecciona uno existente.", true);
+    return;
+  }
+  setAiDrawerOpen(true);
+  aiDrawerMessages.innerHTML = "";
+  appendDrawerMessage("user", "Resume el presupuesto que estoy creando o editando y dame el siguiente paso recomendado.");
+  const answer = appendDrawerMessage("assistant", "");
+  try {
+    await streamApi("/api/ai/quote-draft-summary/stream", quotePayloadFromForm(), chunk => appendMarkdownChunk(answer, chunk));
+  } catch (error) {
+    appendMarkdownChunk(answer, error.message);
+  }
+}
+
+async function sendChatMessage(event) {
+  event.preventDefault();
+  const text = aiChatInput.value.trim();
+  if (!text) return;
+  aiChatInput.value = "";
+  setAiDrawerOpen(true);
+  appendDrawerMessage("user", text);
+  const answer = appendDrawerMessage("assistant", "");
+  try {
+    await streamApi("/api/ai/chat", filteredAiPayload({ message: text }), chunk => appendMarkdownChunk(answer, chunk));
+  } catch (error) {
+    appendMarkdownChunk(answer, error.message);
+  }
+}
+
+async function copyEmailText() {
+  const text = emailOutput.value.trim();
+  if (!text) {
+    showMessage("Todavía no hay texto para copiar.", true);
+    return;
+  }
+  await navigator.clipboard.writeText(text);
+  showMessage("Email copiado al portapapeles.");
+}
+
 document.querySelector("#addLine").addEventListener("click", () => addLine());
 linesEl.addEventListener("click", event => {
   const removeButton = event.target.closest(".removeLine");
@@ -483,6 +760,12 @@ linesEl.addEventListener("click", event => {
     return;
   }
   removeButton.closest(".line").remove();
+});
+linesEl.addEventListener("input", event => {
+  if (event.target.matches("[name='quantity'], [name='unit_price']")) {
+    if (event.target.name === "quantity") event.target.value = Math.max(1, parseInt(event.target.value, 10) || 1);
+    updateLineTotals();
+  }
 });
 openTemplates.addEventListener("click", openTemplatePicker);
 closeTemplates.addEventListener("click", () => templateDialog.close());
@@ -544,11 +827,24 @@ cancelEdit.addEventListener("click", () => {
   resetQuoteForm();
   closeQuoteEditor();
 });
+summarizeDraftButton.addEventListener("click", summarizeDraftQuote);
 saveClientButton.addEventListener("click", saveQuickClient);
 clientSelect.addEventListener("change", () => setClientCreateVisible(clientSelect.value === "__new__"));
 searchInput.addEventListener("input", renderAll);
 statusFilter.addEventListener("change", renderAll);
 closeModal.addEventListener("click", () => quoteDialog.close());
-printButton.addEventListener("click", () => window.print());
+aiAnalyzeButton.addEventListener("click", runAnalysisChat);
+exportPdfButton.addEventListener("click", () => exportFiltered("pdf"));
+exportExcelButton.addEventListener("click", () => exportFiltered("excel"));
+closeAiDrawer.addEventListener("click", () => setAiDrawerOpen(false));
+aiChatForm.addEventListener("submit", sendChatMessage);
+aiChatInput.addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    aiChatForm.requestSubmit();
+  }
+});
+closeEmailDialog.addEventListener("click", () => emailDialog.close());
+copyEmailButton.addEventListener("click", copyEmailText);
 
 loadSettings().then(loadClients).then(loadItemsAsLines).then(loadQuotes).catch(error => showMessage(error.message, true));

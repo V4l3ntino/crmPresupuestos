@@ -14,7 +14,9 @@
           <h1>Pipeline comercial</h1>
         </div>
         <div class="headerActions">
-          <button id="printButton" class="ghostButton">Imprimir</button>
+          <button id="aiAnalyzeButton" class="ghostButton">Análisis con IA</button>
+          <button id="exportPdfButton" class="ghostButton">Generar PDF</button>
+          <button id="exportExcelButton" class="ghostButton">Generar Excel</button>
           <button id="newQuoteButton" class="primaryButton">+ Nuevo presupuesto</button>
         </div>
       </header>
@@ -99,7 +101,7 @@
             </div>
             <label>Título<input name="title" value="Proyecto web y automatización" required /></label>
             <div class="formPair">
-              <label>Validez días<input name="valid_days" type="number" value="15" min="1" max="90" /></label>
+              <label>Fecha de entrega<input name="delivery_date" type="date" required /></label>
               <label>IVA %<input name="tax_rate" type="number" value="21" min="0" max="100" step="0.1" /></label>
             </div>
           </section>
@@ -132,6 +134,7 @@
 
           <div class="stickySubmit">
             <button type="button" id="cancelEdit" class="ghostButton" hidden>Cancelar edición</button>
+            <button type="button" id="summarizeDraftButton" class="ghostButton">Resumir con IA</button>
             <button type="submit" id="submitQuote" class="primaryButton">Crear presupuesto</button>
           </div>
         </form>
@@ -171,6 +174,38 @@
         <div id="templateList" class="templateList"></div>
       </dialog>
     </main>
+
+    <aside id="aiDrawer" class="aiDrawer" aria-hidden="true">
+      <div class="aiDrawerHead">
+        <div>
+          <p class="eyebrow">Chat IA local</p>
+          <h2>Análisis de presupuestos</h2>
+        </div>
+        <button id="closeAiDrawer" class="ghostButton" type="button">Cerrar</button>
+      </div>
+      <div id="aiDrawerMessages" class="aiDrawerMessages" aria-live="polite"></div>
+      <form id="aiChatForm" class="aiChatForm">
+        <label class="srOnly" for="aiChatInput">Mensaje para la IA</label>
+        <textarea id="aiChatInput" rows="2" placeholder="Pregunta algo sobre estos presupuestos..." required></textarea>
+        <button class="primaryButton" type="submit">Enviar</button>
+      </form>
+    </aside>
+
+    <dialog id="emailDialog" class="emailDialog">
+      <div class="modalHead">
+        <div>
+          <p class="eyebrow">Email generado con IA</p>
+          <h2 id="emailDialogTitle">Seguimiento comercial</h2>
+        </div>
+        <button id="closeEmailDialog" class="ghostButton" type="button">Cerrar</button>
+      </div>
+      <div id="emailState" class="aiState">Preparando email...</div>
+      <textarea id="emailOutput" rows="12" aria-label="Email generado"></textarea>
+      <div class="emailActions">
+        <button id="copyEmailButton" class="primaryButton" type="button">Copiar texto</button>
+      </div>
+    </dialog>
+
     <script src="/assets/app.js"></script>
   </body>
 </html>

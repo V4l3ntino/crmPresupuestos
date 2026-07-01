@@ -13,7 +13,9 @@ Mini CRM para crear presupuestos, calcular impuestos y seguir oportunidades come
 - Edición, duplicado y eliminación de presupuestos.
 - Modal de detalle con fechas comerciales.
 - Plantillas rápidas de servicios.
-- PDF generado desde backend con datos fiscales de la empresa emisora.
+- PDF y Excel individual o por lote desde backend con datos fiscales de la empresa emisora.
+- Chat lateral con IA local mediante Ollama, markdown renderizado, análisis de pipeline, resumen y email de seguimiento con streaming.
+- Fecha de entrega en cada presupuesto y cantidades enteras por concepto.
 - SQLite, variables de entorno y Docker Compose.
 
 ## Stack
@@ -64,4 +66,15 @@ docker compose up --build
 - `PUT /api/quotes/{quote_id}`
 - `PATCH /api/quotes/{quote_id}/status`
 - `GET /api/quotes/{quote_id}/pdf`
+- `GET /api/quotes/{quote_id}/excel`
+- `GET /api/quotes/pdf`
+- `GET /api/quotes/excel`
+- `POST /api/ai/analyze`
+- `POST /api/ai/analyze/stream`
+- `POST /api/ai/chat`
+- `POST /api/ai/quote-draft-summary/stream`
+- `POST /api/quotes/{quote_id}/ai-summary`
+- `POST /api/quotes/{quote_id}/ai-summary/stream`
+- `POST /api/quotes/{quote_id}/ai-followup`
+- `POST /api/quotes/{quote_id}/ai-followup/stream`
 - `DELETE /api/quotes/{quote_id}`
