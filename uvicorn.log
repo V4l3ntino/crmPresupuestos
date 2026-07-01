@@ -165,3 +165,335 @@ INFO:     127.0.0.1:58514 - "GET /api/settings HTTP/1.1" 200 OK
 INFO:     127.0.0.1:58514 - "GET /api/clients HTTP/1.1" 200 OK
 INFO:     127.0.0.1:58514 - "GET /api/items HTTP/1.1" 200 OK
 INFO:     127.0.0.1:58514 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59458 - "GET /api/quotes/excel?ids=21&status=sent HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40214 - "GET /api/quotes/excel?ids=32%2C31%2C30%2C29%2C28%2C27%2C26%2C21 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38222 - "GET /api/quotes/pdf?ids=32%2C31%2C30%2C29%2C28%2C27%2C26%2C21 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33608 - "GET /api/quotes/32/pdf HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38074 - "POST /api/clients HTTP/1.1" 201 Created
+INFO:     127.0.0.1:38074 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34042 - "POST /api/ai/quote-draft-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49266 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49266 - "GET /assets/styles.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49272 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49272 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49272 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49272 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49272 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49272 - "POST /api/ai/quote-draft-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38776 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38776 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38776 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38780 - "POST /api/ai/quote-draft-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47046 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47046 - "GET /assets/styles.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47048 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47048 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47048 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47048 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47048 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47048 - "POST /api/ai/quote-draft-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50980 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50980 - "GET /assets/styles.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50992 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50992 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50992 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50992 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50992 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50992 - "POST /api/ai/quote-draft-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36774 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36774 - "GET /assets/styles.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36778 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36778 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36778 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36778 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36778 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55318 - "POST /api/ai/quote-draft-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46728 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46728 - "GET /assets/styles.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:46732 - "GET /assets/app.js HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:46732 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46732 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46732 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46732 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46728 - "POST /api/ai/quote-draft-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58688 - "PUT /api/quotes/32 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58688 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36666 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36666 - "GET /assets/styles.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:36670 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36670 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36670 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36670 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36670 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36676 - "POST /api/ai/quote-draft-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47230 - "POST /api/ai/quote-draft-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48424 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48424 - "GET /assets/styles.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:48430 - "GET /assets/app.js HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:48430 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48430 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48430 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48430 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48424 - "POST /api/quotes/32/ai-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35286 - "POST /api/ai/quote-draft-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35286 - "PUT /api/quotes/32 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35286 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56100 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56100 - "GET /assets/styles.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56112 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56112 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56112 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56112 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56112 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40600 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40600 - "GET /assets/styles.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40604 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40604 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40604 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40604 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40604 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52644 - "DELETE /api/quotes/32 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:52644 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35376 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35376 - "GET /assets/styles.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35386 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35386 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35386 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35386 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35386 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50074 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50074 - "GET /assets/styles.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50076 - "GET /assets/app.js HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:50076 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50076 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50076 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50076 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39740 - "POST /api/ai/analyze/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39166 - "POST /api/quotes/31/ai-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39166 - "POST /api/ai/analyze/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50632 - "POST /api/ai/chat HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42808 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42808 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42822 - "GET /assets/styles.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42822 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42822 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42822 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42822 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42808 - "POST /api/ai/chat HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45948 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45948 - "GET /assets/styles.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45960 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45960 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45960 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45960 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45960 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45960 - "POST /api/quotes/31/ai-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34100 - "POST /api/quotes/30/ai-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40780 - "POST /api/ai/chat HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40782 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40782 - "GET /assets/styles.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:40798 - "GET /assets/app.js HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:40798 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40798 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40798 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40798 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40782 - "POST /api/quotes/31/ai-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60142 - "POST /api/quotes/29/ai-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43986 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43986 - "GET /assets/styles.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43992 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43992 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43992 - "GET /favicon.ico HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:43986 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43992 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43992 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57316 - "POST /api/quotes/31/ai-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49964 - "POST /api/quotes/30/ai-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53156 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53156 - "GET /assets/styles.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:53166 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53166 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53166 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53166 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53166 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53166 - "POST /api/quotes/31/ai-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51382 - "DELETE /api/quotes/31 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:51382 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51382 - "DELETE /api/quotes/30 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:51382 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51382 - "DELETE /api/quotes/29 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:51382 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51382 - "DELETE /api/quotes/28 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:51382 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51382 - "DELETE /api/quotes/27 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:51382 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51382 - "DELETE /api/quotes/26 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:51382 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51382 - "DELETE /api/quotes/21 HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:51382 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59714 - "POST /api/ai/quote-draft-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54826 - "POST /api/quotes HTTP/1.1" 201 Created
+INFO:     127.0.0.1:54826 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57350 - "POST /api/ai/quote-draft-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58200 - "POST /api/ai/quote-draft-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54982 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54982 - "GET /assets/styles.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:54992 - "GET /assets/app.js HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:54992 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54992 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54992 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54992 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50100 - "POST /api/ai/quote-draft-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35394 - "PUT /api/quotes/34 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35394 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49748 - "POST /api/ai/quote-draft-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45390 - "POST /api/ai/quote-draft-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39474 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39474 - "GET /assets/styles.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39488 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39488 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39488 - "GET /favicon.ico HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:39474 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39488 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39488 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39488 - "POST /api/ai/quote-draft-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57458 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57458 - "GET /assets/styles.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:57470 - "GET /assets/app.js HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:57470 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57470 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57470 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57470 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57458 - "POST /api/quotes/34/ai-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33138 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33138 - "GET /assets/styles.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:33146 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33146 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33146 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33146 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33146 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33146 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33146 - "GET /assets/app.js HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:33146 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33146 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33146 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33146 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44122 - "POST /api/ai/quote-draft-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35790 - "PUT /api/quotes/34 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35790 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48508 - "POST /api/quotes/34/ai-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43292 - "POST /api/ai/analyze/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37918 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37918 - "GET /assets/styles.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:37928 - "GET /assets/app.js HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:37928 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37928 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37928 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37928 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47834 - "POST /api/ai/chat HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54194 - "POST /api/ai/chat HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54194 - "POST /api/ai/analyze/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43700 - "POST /api/quotes/34/ai-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46106 - "POST /api/quotes/34/ai-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46116 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46116 - "GET /assets/styles.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:46126 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46126 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46126 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46126 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46126 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46126 - "POST /api/quotes/34/ai-followup/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49768 - "POST /api/quotes/34/ai-followup/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37956 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37956 - "GET /assets/styles.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37964 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37964 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37964 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37964 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37964 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51710 - "POST /api/ai/analyze/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46244 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46244 - "GET /assets/styles.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46256 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46256 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46256 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46256 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46256 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46256 - "POST /api/ai/analyze/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52804 - "POST /api/ai/chat HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51962 - "POST /api/ai/chat HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34578 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34578 - "GET /assets/styles.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34590 - "GET /assets/app.js HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:34590 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34590 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34590 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34590 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42166 - "POST /api/ai/analyze/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38482 - "POST /api/quotes/34/ai-followup/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35384 - "POST /api/quotes/34/ai-followup/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33054 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33056 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33054 - "GET /assets/styles.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:33056 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33056 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33056 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33056 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33056 - "POST /api/quotes/34/ai-followup/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46062 - "POST /api/quotes/34/ai-followup/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55778 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55778 - "GET /assets/styles.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55790 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55790 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55790 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55790 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55790 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55790 - "POST /api/quotes/34/ai-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55778 - "POST /api/quotes/34/ai-followup/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45882 - "POST /api/quotes/34/ai-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44966 - "POST /api/ai/analyze/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54246 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54246 - "GET /assets/styles.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:54252 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54252 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54252 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54252 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54252 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54028 - "POST /api/quotes/34/ai-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54044 - "POST /api/quotes/34/ai-followup/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52250 - "GET /api/quotes/pdf?ids=34 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58458 - "GET /api/quotes/excel?ids=34 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37962 - "PATCH /api/quotes/34/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37962 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37028 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37028 - "GET /assets/styles.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37028 - "GET /assets/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37028 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37028 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37028 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37028 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52324 - "POST /api/ai/quote-draft-summary/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36966 - "POST /api/quotes HTTP/1.1" 201 Created
+INFO:     127.0.0.1:36966 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48102 - "PATCH /api/quotes/35/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48102 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50178 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50178 - "GET /assets/styles.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:50182 - "GET /assets/app.js HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:50182 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50182 - "GET /api/clients HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50182 - "GET /api/items HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50182 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35060 - "PATCH /api/quotes/34/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35060 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35060 - "GET /api/quotes/pdf?ids=35%2C34 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57568 - "POST /api/ai/analyze/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56192 - "PUT /api/quotes/35 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56192 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41818 - "POST /api/quotes HTTP/1.1" 201 Created
+INFO:     127.0.0.1:41818 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38816 - "POST /api/quotes HTTP/1.1" 201 Created
+INFO:     127.0.0.1:38816 - "GET /api/quotes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60734 - "GET /api/quotes/pdf?ids=37%2C36%2C35%2C34 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56210 - "POST /api/ai/analyze/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48880 - "GET /api/quotes/excel?ids=37%2C36%2C35%2C34 HTTP/1.1" 200 OK

@@ -15,6 +15,7 @@
         </div>
         <div class="headerActions">
           <button id="aiAnalyzeButton" class="ghostButton">Análisis con IA</button>
+          <button id="chartsButton" class="ghostButton">Ver Gráficos</button>
           <button id="exportPdfButton" class="ghostButton">Generar PDF</button>
           <button id="exportExcelButton" class="ghostButton">Generar Excel</button>
           <button id="newQuoteButton" class="primaryButton">+ Nuevo presupuesto</button>
@@ -197,6 +198,17 @@
     <button id="toggleAiDrawer" class="toggleAiDrawer" type="button" aria-label="Abrir chat IA">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
     </button>
+    <dialog id="chartsDialog" class="chartsDialog">
+      <div class="modalHead">
+        <h2>Gráficos</h2>
+        <button type="button" id="closeCharts" class="ghostButton">Cerrar</button>
+      </div>
+      <div class="chartsGrid">
+        <div class="chartBox"><h3>Presupuestos por estado</h3><canvas id="chartBar"></canvas></div>
+        <div class="chartBox"><h3>Facturación por estado</h3><canvas id="chartPie"></canvas></div>
+        <div class="chartBox fullWidth"><h3>Importe por presupuesto</h3><canvas id="chartLine"></canvas></div>
+      </div>
+    </dialog>
     <dialog id="emailDialog" class="emailDialog">
       <div class="modalHead">
         <div>
@@ -212,6 +224,7 @@
       </div>
     </dialog>
 
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
     <script src="/assets/app.js"></script>
   </body>
 </html>

@@ -880,6 +880,69 @@ async function copyEmailText() {
   showMessage("Email copiado al portapapeles.");
 }
 
+function openChartsDialog() {
+  const dialog = document.querySelector("#chartsDialog");
+  dialog.showModal();
+  setTimeout(() => renderCharts(), 100);
+}
+
+let chartsInstance = { bar: null, pie: null, line: null };
+
+function renderCharts() {
+  const quotes = currentQuotes;
+  const statuses = ["draft", "sent", "accepted", "rejected"];
+  const labels = { draft: "Borrador", sent: "Enviado", accepted: "Aceptado", rejected: "Rechazado" };
+  const colors = { draft: "#1f6f64", sent: "#3f66a3", accepted: "#24824f", rejected: "#a13b2b" };
+
+  const counts = statuses.map(s => quotes.filter(q => q.status === s).length);
+  const revenues = statuses.map(s => quotes.filter(q => q.status === s).reduce((sum, q) => sum + Number(q.total), 0));
+  const statusLabels = statuses.map(s => labels[s]);
+
+  if (chartsInstance.bar) chartsInstance.bar.destroy();
+  if (chartsInstance.pie) chartsInstance.pie.destroy();
+  if (chartsInstance.line) chartsInstance.line.destroy();
+
+  const barCtx = document.querySelector("#chartBar").getContext("2d");
+  chartsInstance.bar = new Chart(barCtx, {
+    type: "bar",
+    data: {
+      labels: statusLabels,
+      datasets: [{ label: "Presupuestos", data: counts, backgroundColor: statuses.map(s => colors[s]), borderRadius: 4 }],
+    },
+    options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } },
+  });
+
+  const pieCtx = document.querySelector("#chartPie").getContext("2d");
+  chartsInstance.pie = new Chart(pieCtx, {
+    type: "doughnut",
+    data: {
+      labels: statusLabels,
+      datasets: [{ data: revenues, backgroundColor: statuses.map(s => colors[s]), borderWidth: 0 }],
+    },
+    options: { responsive: true, plugins: { legend: { position: "bottom" } } },
+  });
+
+  const lineCtx = document.querySelector("#chartLine").getContext("2d");
+  const sorted = [...quotes].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  chartsInstance.line = new Chart(lineCtx, {
+    type: "line",
+    data: {
+      labels: sorted.map(q => q.number),
+      datasets: [{
+        label: "Importe (EUR)",
+        data: sorted.map(q => Number(q.total)),
+        borderColor: "#1f6f64",
+        backgroundColor: sorted.map(q => colors[q.status] || "#1f6f64"),
+        pointBackgroundColor: sorted.map(q => colors[q.status] || "#1f6f64"),
+        pointRadius: 5,
+        borderWidth: 2,
+        tension: 0.1,
+      }],
+    },
+    options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } },
+  });
+}
+
 document.querySelector("#addLine").addEventListener("click", () => addLine());
 linesEl.addEventListener("click", event => {
   const removeButton = event.target.closest(".removeLine");
@@ -970,6 +1033,17 @@ searchInput.addEventListener("input", renderAll);
 statusFilter.addEventListener("change", renderAll);
 closeModal.addEventListener("click", () => quoteDialog.close());
 aiAnalyzeButton.addEventListener("click", runAnalysisChat);
+document.querySelector("#chartsButton").addEventListener("click", openChartsDialog);
+const chartsDialog = document.querySelector("#chartsDialog");
+document.querySelector("#closeCharts").addEventListener("click", () => {
+  Object.values(chartsInstance).forEach(c => { if (c) c.destroy(); });
+  chartsInstance = { bar: null, pie: null, line: null };
+  chartsDialog.close();
+});
+chartsDialog.addEventListener("close", () => {
+  Object.values(chartsInstance).forEach(c => { if (c) c.destroy(); });
+  chartsInstance = { bar: null, pie: null, line: null };
+});
 exportPdfButton.addEventListener("click", () => exportFiltered("pdf"));
 exportExcelButton.addEventListener("click", () => exportFiltered("excel"));
 closeAiDrawer.addEventListener("click", () => {
