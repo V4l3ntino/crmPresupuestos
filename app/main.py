@@ -1,22 +1,21 @@
-import os
-import sqlite3
 import json
+import os
+from contextlib import suppress
+from datetime import datetime
 from html import escape
 from io import BytesIO
-from contextlib import contextmanager
-from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
-from dotenv import load_dotenv
 from pydantic import BaseModel, EmailStr, Field
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -27,8 +26,7 @@ from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, 
 
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
-DB_PATH = Path(os.getenv("DATABASE_PATH", ROOT / "data" / "demo2.sqlite3"))
-DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+
 DEFAULT_TAX_RATE = float(os.getenv("DEFAULT_TAX_RATE", "21"))
 CURRENCY = os.getenv("CURRENCY", "EUR")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434/api/generate")
@@ -75,13 +73,47 @@ class StatusIn(BaseModel):
     status: Literal["draft", "sent", "accepted", "rejected"]
 
 
-class AiPromptIn(BaseModel):
-    ids: list[int] = Field(default_factory=list)
-    status: str = Field(default="")
-    q: str = Field(default="")
+class QuoteSnapshotLineIn(BaseModel):
+    description: str
+    quantity: int
+    unit_price: float
+    total: float = 0
 
 
-class AiChatIn(AiPromptIn):
+class QuoteSnapshotIn(BaseModel):
+    id: int | None = None
+    number: str = ""
+    client_id: int = 0
+    client_name: str = ""
+    company: str = ""
+    email: str = ""
+    phone: str = ""
+    title: str = ""
+    valid_days: int = 15
+    delivery_date: str = ""
+    tax_rate: float = DEFAULT_TAX_RATE
+    subtotal: float = 0
+    tax_amount: float = 0
+    total: float = 0
+    notes: str = ""
+    status: Literal["draft", "sent", "accepted", "rejected"] = "draft"
+    created_at: str = ""
+    updated_at: str = ""
+    sent_at: str = ""
+    accepted_at: str = ""
+    rejected_at: str = ""
+    lines: list[QuoteSnapshotLineIn] = Field(default_factory=list)
+
+
+class QuotesPayloadIn(BaseModel):
+    quotes: list[QuoteSnapshotIn] = Field(default_factory=list)
+
+
+class AiAnalyzeIn(QuotesPayloadIn):
+    pass
+
+
+class AiChatIn(QuotesPayloadIn):
     message: str = Field(min_length=1, max_length=1000)
 
 
@@ -95,27 +127,18 @@ app.add_middleware(
 app.mount("/assets", StaticFiles(directory=ROOT / "frontend"), name="assets")
 
 
-@contextmanager
-def db() -> Any:
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    try:
-        yield conn
-        conn.commit()
-    finally:
-        conn.close()
+def now_iso() -> str:
+    return datetime.utcnow().isoformat()
 
 
-def row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
-    return dict(row)
+def as_dict(item: Any) -> dict[str, Any]:
+    if isinstance(item, BaseModel):
+        return item.model_dump()
+    return dict(item)
 
 
 def quote_number(quote_id: int) -> str:
     return f"Q-{datetime.utcnow().year}-{quote_id:04d}"
-
-
-def now_iso() -> str:
-    return datetime.utcnow().isoformat()
 
 
 def validate_delivery_date(value: str) -> str:
@@ -128,28 +151,11 @@ def validate_delivery_date(value: str) -> str:
     return value
 
 
-def ensure_column(conn: sqlite3.Connection, table: str, column: str, definition: str) -> None:
-    columns = [row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()]
-    if column not in columns:
-        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
-
-
-def fetch_quote(conn: sqlite3.Connection, quote_id: int) -> dict[str, Any]:
-    row = conn.execute(
-        """
-        SELECT q.*, c.name AS client_name, c.company, c.email, c.phone
-        FROM quotes q
-        JOIN clients c ON c.id = q.client_id
-        WHERE q.id = ?
-        """,
-        (quote_id,),
-    ).fetchone()
-    if not row:
-        raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
-    quote = row_to_dict(row)
-    lines = conn.execute("SELECT * FROM quote_lines WHERE quote_id = ? ORDER BY id", (quote_id,)).fetchall()
-    quote["lines"] = [row_to_dict(line) for line in lines]
-    return quote
+def line_total(line: dict[str, Any]) -> float:
+    total = line.get("total")
+    if total not in (None, ""):
+        return round(float(total), 2)
+    return round(float(line.get("quantity", 0)) * float(line.get("unit_price", 0)), 2)
 
 
 def quote_matches_search(quote: dict[str, Any], term: str) -> bool:
@@ -169,52 +175,22 @@ def quote_matches_search(quote: dict[str, Any], term: str) -> bool:
     return term.lower() in haystack
 
 
-def fetch_quotes(conn: sqlite3.Connection, ids: str = "", status: str = "", q: str = "") -> list[dict[str, Any]]:
-    params: list[Any] = []
-    clauses: list[str] = []
-    if ids:
-        quote_ids = [int(item) for item in ids.split(",") if item.strip().isdigit()]
-        if quote_ids:
-            clauses.append(f"q.id IN ({','.join('?' for _ in quote_ids)})")
-            params.extend(quote_ids)
-    if status:
-        clauses.append("q.status = ?")
-        params.append(status)
-
-    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-    rows = conn.execute(
-        f"""
-        SELECT q.*, c.name AS client_name, c.company, c.email, c.phone
-        FROM quotes q
-        JOIN clients c ON c.id = q.client_id
-        {where}
-        ORDER BY q.created_at DESC
-        """,
-        params,
-    ).fetchall()
-    quotes = [row_to_dict(row) for row in rows]
-    for quote in quotes:
-        line_rows = conn.execute("SELECT * FROM quote_lines WHERE quote_id = ? ORDER BY id", (quote["id"],)).fetchall()
-        quote["lines"] = [row_to_dict(row) for row in line_rows]
-    return [quote for quote in quotes if quote_matches_search(quote, q)]
-
-
 def quote_context(quotes: list[dict[str, Any]]) -> str:
     blocks = []
     for quote in quotes:
-        lines = "; ".join(f"{line['description']} ({line['quantity']} x {line['unit_price']} {CURRENCY})" for line in quote["lines"])
+        lines = "; ".join(
+            f"{line['description']} ({line['quantity']} x {line['unit_price']} {CURRENCY})"
+            for line in quote.get("lines", [])
+        )
         blocks.append(
-            f"{quote['number']} | {quote['title']} | {quote['client_name']} | {quote['status']} | "
-            f"{quote['total']:.2f} {CURRENCY} | entrega {quote.get('delivery_date') or 'sin fecha'} | {lines}"
+            f"{quote.get('number', '')} | {quote.get('title', '')} | {quote.get('client_name', '')} | {quote.get('status', '')} | "
+            f"{float(quote.get('total', 0)):.2f} {CURRENCY} | entrega {quote.get('delivery_date') or 'sin fecha'} | {lines}"
         )
     return "\n".join(blocks)
 
 
-def quote_payload_context(conn: sqlite3.Connection, payload: QuoteIn) -> tuple[str, str]:
+def quote_payload_context(payload: QuoteIn) -> tuple[str, str]:
     validate_delivery_date(payload.delivery_date)
-    client = conn.execute("SELECT * FROM clients WHERE id = ?", (payload.client_id,)).fetchone()
-    if not client:
-        raise HTTPException(status_code=404, detail="Cliente no encontrado")
     subtotal = round(sum(line.quantity * line.unit_price for line in payload.lines), 2)
     tax_amount = round(subtotal * payload.tax_rate / 100, 2)
     total = round(subtotal + tax_amount, 2)
@@ -222,13 +198,12 @@ def quote_payload_context(conn: sqlite3.Connection, payload: QuoteIn) -> tuple[s
         f"{line.description} ({line.quantity} x {line.unit_price:.2f} {CURRENCY} = {line.quantity * line.unit_price:.2f} {CURRENCY})"
         for line in payload.lines
     )
-    client_name = client["name"]
     context = (
-        f"Borrador | {payload.title} | {client_name} | entrega {payload.delivery_date} | "
+        f"Borrador | {payload.title} | cliente {payload.client_id} | entrega {payload.delivery_date} | "
         f"subtotal {subtotal:.2f} {CURRENCY} | IVA {tax_amount:.2f} {CURRENCY} | total {total:.2f} {CURRENCY} | "
         f"conceptos: {line_context} | notas: {payload.notes or 'Sin notas'}"
     )
-    return context, client_name
+    return context, f"Cliente {payload.client_id}"
 
 
 def ollama_generate(prompt: str, fallback: str) -> str:
@@ -265,7 +240,14 @@ def ollama_stream(prompt: str, fallback: str) -> Any:
 
 def render_quotes_pdf(quotes: list[dict[str, Any]]) -> bytes:
     buffer = BytesIO()
-    document = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=18 * mm, leftMargin=18 * mm, topMargin=18 * mm, bottomMargin=18 * mm)
+    document = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        rightMargin=18 * mm,
+        leftMargin=18 * mm,
+        topMargin=18 * mm,
+        bottomMargin=18 * mm,
+    )
     styles = getSampleStyleSheet()
     story: list[Any] = []
     for index, quote in enumerate(quotes):
@@ -276,18 +258,24 @@ def render_quotes_pdf(quotes: list[dict[str, Any]]) -> bytes:
         story.append(Paragraph(escape(COMPANY["address"]), styles["Normal"]))
         story.append(Spacer(1, 10 * mm))
         story.append(Paragraph(f"<b>{escape(quote['number'])} · {escape(quote['title'])}</b>", styles["Heading1"]))
-        story.append(Paragraph(f"Cliente: {escape(quote['client_name'])} · {escape(quote['company'] or quote['email'])}", styles["Normal"]))
-        story.append(Paragraph(f"Entrega: {escape(quote.get('delivery_date') or 'Sin fecha')} · Estado: {escape(quote['status'])}", styles["Normal"]))
+        story.append(Paragraph(f"Cliente: {escape(quote.get('client_name', ''))} · {escape(quote.get('company') or quote.get('email') or '')}", styles["Normal"]))
+        story.append(Paragraph(f"Entrega: {escape(quote.get('delivery_date') or 'Sin fecha')} · Estado: {escape(quote.get('status', ''))}", styles["Normal"]))
         story.append(Spacer(1, 6 * mm))
 
         rows = [["Concepto", "Cantidad", "Precio", "Total"]]
-        for line in quote["lines"]:
-            rows.append([escape(line["description"]), f"{int(line['quantity'])}", f"{line['unit_price']:.2f} {CURRENCY}", f"{line['total']:.2f} {CURRENCY}"])
+        for line in quote.get("lines", []):
+            total = line_total(line)
+            rows.append([
+                escape(str(line.get("description", ""))),
+                f"{int(line.get('quantity', 0))}",
+                f"{float(line.get('unit_price', 0)):.2f} {CURRENCY}",
+                f"{total:.2f} {CURRENCY}",
+            ])
         rows.extend(
             [
-                ["", "", "Subtotal", f"{quote['subtotal']:.2f} {CURRENCY}"],
-                ["", "", "IVA", f"{quote['tax_amount']:.2f} {CURRENCY}"],
-                ["", "", "Total", f"{quote['total']:.2f} {CURRENCY}"],
+                ["", "", "Subtotal", f"{float(quote.get('subtotal', 0)):.2f} {CURRENCY}"],
+                ["", "", "IVA", f"{float(quote.get('tax_amount', 0)):.2f} {CURRENCY}"],
+                ["", "", "Total", f"{float(quote.get('total', 0)):.2f} {CURRENCY}"],
             ]
         )
         table = Table(rows, colWidths=[86 * mm, 24 * mm, 32 * mm, 32 * mm])
@@ -307,305 +295,15 @@ def render_quotes_pdf(quotes: list[dict[str, Any]]) -> bytes:
             )
         )
         story.append(table)
-        if quote["notes"]:
+        if quote.get("notes"):
             story.append(Spacer(1, 8 * mm))
             story.append(Paragraph("<b>Notas y condiciones</b>", styles["Heading2"]))
-            story.append(Paragraph(escape(quote["notes"]), styles["Normal"]))
+            story.append(Paragraph(escape(str(quote["notes"])), styles["Normal"]))
     document.build(story)
     return buffer.getvalue()
 
 
-def save_quote(conn: sqlite3.Connection, payload: QuoteIn, quote_id: int | None = None) -> dict[str, Any]:
-    client = conn.execute("SELECT id FROM clients WHERE id = ?", (payload.client_id,)).fetchone()
-    if not client:
-        raise HTTPException(status_code=404, detail="Cliente no encontrado")
-    validate_delivery_date(payload.delivery_date)
-
-    subtotal = round(sum(line.quantity * line.unit_price for line in payload.lines), 2)
-    tax_amount = round(subtotal * payload.tax_rate / 100, 2)
-    total = round(subtotal + tax_amount, 2)
-
-    if quote_id is None:
-        cursor = conn.execute(
-            """
-            INSERT INTO quotes (
-                client_id, title, valid_days, delivery_date, tax_rate, subtotal, tax_amount, total, notes, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                payload.client_id,
-                payload.title,
-                15,
-                payload.delivery_date,
-                payload.tax_rate,
-                subtotal,
-                tax_amount,
-                total,
-                payload.notes,
-                now_iso(),
-                now_iso(),
-            ),
-        )
-        quote_id = cursor.lastrowid
-        number = quote_number(quote_id)
-        conn.execute("UPDATE quotes SET number = ? WHERE id = ?", (number, quote_id))
-    else:
-        current = conn.execute("SELECT id, number FROM quotes WHERE id = ?", (quote_id,)).fetchone()
-        if not current:
-            raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
-        number = current["number"]
-        conn.execute(
-            """
-            UPDATE quotes
-            SET client_id = ?, title = ?, delivery_date = ?, tax_rate = ?, subtotal = ?,
-                tax_amount = ?, total = ?, notes = ?, updated_at = ?
-            WHERE id = ?
-            """,
-            (
-                payload.client_id,
-                payload.title,
-                payload.delivery_date,
-                payload.tax_rate,
-                subtotal,
-                tax_amount,
-                total,
-                payload.notes,
-                now_iso(),
-                quote_id,
-            ),
-        )
-        conn.execute("DELETE FROM quote_lines WHERE quote_id = ?", (quote_id,))
-
-    conn.executemany(
-        "INSERT INTO quote_lines (quote_id, description, quantity, unit_price, total) VALUES (?, ?, ?, ?, ?)",
-        [(quote_id, line.description, line.quantity, line.unit_price, round(line.quantity * line.unit_price, 2)) for line in payload.lines],
-    )
-    return {"id": quote_id, "number": number, "subtotal": subtotal, "tax_amount": tax_amount, "total": total, "currency": CURRENCY}
-
-
-def init_db() -> None:
-    with db() as conn:
-        conn.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS clients (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                email TEXT NOT NULL,
-                company TEXT NOT NULL DEFAULT '',
-                phone TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS items (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                description TEXT NOT NULL,
-                unit_price REAL NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS quotes (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                number TEXT NOT NULL DEFAULT '',
-                client_id INTEGER NOT NULL,
-                title TEXT NOT NULL,
-                valid_days INTEGER NOT NULL,
-                delivery_date TEXT NOT NULL DEFAULT '',
-                tax_rate REAL NOT NULL,
-                subtotal REAL NOT NULL,
-                tax_amount REAL NOT NULL,
-                total REAL NOT NULL,
-                notes TEXT NOT NULL DEFAULT '',
-                status TEXT NOT NULL DEFAULT 'draft',
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL DEFAULT '',
-                sent_at TEXT NOT NULL DEFAULT '',
-                accepted_at TEXT NOT NULL DEFAULT '',
-                rejected_at TEXT NOT NULL DEFAULT '',
-                FOREIGN KEY(client_id) REFERENCES clients(id)
-            );
-            CREATE TABLE IF NOT EXISTS quote_lines (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                quote_id INTEGER NOT NULL,
-                description TEXT NOT NULL,
-                quantity INTEGER NOT NULL,
-                unit_price REAL NOT NULL,
-                total REAL NOT NULL,
-                FOREIGN KEY(quote_id) REFERENCES quotes(id)
-            );
-            """
-        )
-        ensure_column(conn, "quotes", "updated_at", "TEXT NOT NULL DEFAULT ''")
-        ensure_column(conn, "quotes", "sent_at", "TEXT NOT NULL DEFAULT ''")
-        ensure_column(conn, "quotes", "accepted_at", "TEXT NOT NULL DEFAULT ''")
-        ensure_column(conn, "quotes", "rejected_at", "TEXT NOT NULL DEFAULT ''")
-        ensure_column(conn, "quotes", "delivery_date", "TEXT NOT NULL DEFAULT ''")
-        default_delivery = (datetime.utcnow().date() + timedelta(days=15)).isoformat()
-        conn.execute("UPDATE quotes SET delivery_date = ? WHERE delivery_date = ''", (default_delivery,))
-        if conn.execute("SELECT COUNT(*) FROM items").fetchone()[0] == 0:
-            conn.executemany(
-                "INSERT INTO items (name, description, unit_price) VALUES (?, ?, ?)",
-                [
-                    ("Web corporativa", "Diseño e implementación de web profesional", 950),
-                    ("Automatización interna", "Workflow para reducir tareas manuales", 680),
-                    ("Mantenimiento mensual", "Soporte, mejoras y monitorización básica", 180),
-                ],
-            )
-        if conn.execute("SELECT COUNT(*) FROM clients").fetchone()[0] == 0:
-            conn.execute(
-                "INSERT INTO clients (name, email, company, phone, created_at) VALUES (?, ?, ?, ?, ?)",
-                ("Cliente Demo", "cliente@example.com", "Negocio Local SL", "+34 600 000 000", datetime.utcnow().isoformat()),
-            )
-
-
-@app.on_event("startup")
-def startup() -> None:
-    init_db()
-
-
-@app.get("/")
-def index() -> FileResponse:
-    return FileResponse(ROOT / "frontend" / "index.html")
-
-
-@app.get("/api/health")
-def health() -> dict[str, Any]:
-    return {"status": "ok", "database": str(DB_PATH), "currency": CURRENCY}
-
-
-@app.get("/api/settings")
-def settings() -> dict[str, Any]:
-    return {"currency": CURRENCY, "tax_rate": DEFAULT_TAX_RATE, "company": COMPANY}
-
-
-@app.get("/api/clients")
-def list_clients() -> list[dict[str, Any]]:
-    with db() as conn:
-        rows = conn.execute("SELECT * FROM clients ORDER BY created_at DESC").fetchall()
-    return [row_to_dict(row) for row in rows]
-
-
-@app.post("/api/clients", status_code=201)
-def create_client(payload: ClientIn) -> dict[str, Any]:
-    with db() as conn:
-        cursor = conn.execute(
-            "INSERT INTO clients (name, email, company, phone, created_at) VALUES (?, ?, ?, ?, ?)",
-            (payload.name, payload.email, payload.company, payload.phone, datetime.utcnow().isoformat()),
-        )
-    return {"id": cursor.lastrowid}
-
-
-@app.get("/api/items")
-def list_items() -> list[dict[str, Any]]:
-    with db() as conn:
-        rows = conn.execute("SELECT * FROM items ORDER BY unit_price").fetchall()
-    return [row_to_dict(row) for row in rows]
-
-
-@app.post("/api/items", status_code=201)
-def create_item(payload: ItemIn) -> dict[str, Any]:
-    with db() as conn:
-        cursor = conn.execute(
-            "INSERT INTO items (name, description, unit_price) VALUES (?, ?, ?)",
-            (payload.name, payload.description, payload.unit_price),
-        )
-    return {"id": cursor.lastrowid}
-
-
-@app.delete("/api/items/{item_id}", status_code=204)
-def delete_item(item_id: int) -> None:
-    with db() as conn:
-        item = conn.execute("SELECT id FROM items WHERE id = ?", (item_id,)).fetchone()
-        if not item:
-            raise HTTPException(status_code=404, detail="Plantilla no encontrada")
-        conn.execute("DELETE FROM items WHERE id = ?", (item_id,))
-
-
-@app.get("/api/quotes")
-def list_quotes() -> list[dict[str, Any]]:
-    with db() as conn:
-        return fetch_quotes(conn)
-
-
-@app.get("/api/quotes/{quote_id:int}")
-def get_quote(quote_id: int) -> dict[str, Any]:
-    with db() as conn:
-        return fetch_quote(conn, quote_id)
-
-
-@app.post("/api/quotes", status_code=201)
-def create_quote(payload: QuoteIn) -> dict[str, Any]:
-    with db() as conn:
-        return save_quote(conn, payload)
-
-
-@app.put("/api/quotes/{quote_id:int}")
-def update_quote(quote_id: int, payload: QuoteIn) -> dict[str, Any]:
-    with db() as conn:
-        return save_quote(conn, payload, quote_id)
-
-
-@app.patch("/api/quotes/{quote_id:int}/status")
-def update_quote_status(quote_id: int, payload: StatusIn) -> dict[str, Any]:
-    timestamp = now_iso()
-    with db() as conn:
-        cursor = conn.execute(
-            """
-            UPDATE quotes
-            SET status = ?,
-                sent_at = ?,
-                accepted_at = ?,
-                rejected_at = ?,
-                updated_at = ?
-            WHERE id = ?
-            """,
-            (
-                payload.status,
-                timestamp if payload.status == "sent" else "",
-                timestamp if payload.status == "accepted" else "",
-                timestamp if payload.status == "rejected" else "",
-                timestamp,
-                quote_id,
-            ),
-        )
-        if cursor.rowcount == 0:
-            raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
-    return {"id": quote_id, "status": payload.status}
-
-
-@app.get("/api/quotes/{quote_id:int}/pdf")
-def quote_pdf(quote_id: int) -> Response:
-    with db() as conn:
-        quote = fetch_quote(conn, quote_id)
-    return Response(
-        render_quotes_pdf([quote]),
-        media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{quote["number"]}.pdf"'},
-    )
-
-
-@app.get("/api/quotes/{quote_id:int}/excel")
-def quote_excel(quote_id: int) -> Response:
-    return quotes_excel(ids=str(quote_id))
-
-
-@app.get("/api/quotes/pdf")
-def quotes_pdf(ids: str = "", status: str = "", q: str = "") -> Response:
-    with db() as conn:
-        quotes = fetch_quotes(conn, ids=ids, status=status, q=q)
-    if not quotes:
-        raise HTTPException(status_code=404, detail="No hay presupuestos para exportar")
-    return Response(
-        render_quotes_pdf(quotes),
-        media_type="application/pdf",
-        headers={"Content-Disposition": 'attachment; filename="presupuestos-filtrados.pdf"'},
-    )
-
-
-@app.get("/api/quotes/excel")
-def quotes_excel(ids: str = "", status: str = "", q: str = "") -> Response:
-    with db() as conn:
-        quotes = fetch_quotes(conn, ids=ids, status=status, q=q)
-    if not quotes:
-        raise HTTPException(status_code=404, detail="No hay presupuestos para exportar")
-
+def render_quotes_excel(quotes: list[dict[str, Any]]) -> bytes:
     workbook = Workbook()
     summary = workbook.active
     summary.title = "Resumen"
@@ -617,15 +315,15 @@ def quotes_excel(ids: str = "", status: str = "", q: str = "") -> Response:
     for quote in quotes:
         summary.append(
             [
-                quote["number"],
-                quote["title"],
-                quote["client_name"],
-                quote["company"],
-                quote["status"],
+                quote.get("number", ""),
+                quote.get("title", ""),
+                quote.get("client_name", ""),
+                quote.get("company", ""),
+                quote.get("status", ""),
                 quote.get("delivery_date", ""),
-                quote["subtotal"],
-                quote["tax_amount"],
-                quote["total"],
+                quote.get("subtotal", 0),
+                quote.get("tax_amount", 0),
+                quote.get("total", 0),
             ]
         )
 
@@ -635,8 +333,14 @@ def quotes_excel(ids: str = "", status: str = "", q: str = "") -> Response:
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="1f6f64")
     for quote in quotes:
-        for line in quote["lines"]:
-            lines.append([quote["number"], line["description"], int(line["quantity"]), line["unit_price"], line["total"]])
+        for line in quote.get("lines", []):
+            lines.append([
+                quote.get("number", ""),
+                line.get("description", ""),
+                int(line.get("quantity", 0)),
+                line.get("unit_price", 0),
+                line_total(line),
+            ])
 
     clients = workbook.create_sheet("Clientes")
     clients.append(["Cliente", "Empresa", "Email", "Telefono", "Presupuesto", "Total"])
@@ -644,7 +348,14 @@ def quotes_excel(ids: str = "", status: str = "", q: str = "") -> Response:
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="3f66a3")
     for quote in quotes:
-        clients.append([quote["client_name"], quote["company"], quote["email"], quote["phone"], quote["number"], quote["total"]])
+        clients.append([
+            quote.get("client_name", ""),
+            quote.get("company", ""),
+            quote.get("email", ""),
+            quote.get("phone", ""),
+            quote.get("number", ""),
+            quote.get("total", 0),
+        ])
 
     for sheet in workbook.worksheets:
         for column in sheet.columns:
@@ -653,20 +364,81 @@ def quotes_excel(ids: str = "", status: str = "", q: str = "") -> Response:
 
     buffer = BytesIO()
     workbook.save(buffer)
+    return buffer.getvalue()
+
+
+def export_filename(prefix: str, suffix: str, fallback: str = "presupuestos") -> str:
+    safe = prefix.strip() or fallback
+    return f"{safe}.{suffix}"
+
+
+@app.get("/")
+def index() -> FileResponse:
+    return FileResponse(ROOT / "frontend" / "index.html")
+
+
+@app.get("/api/health")
+def health() -> dict[str, Any]:
+    return {"status": "ok", "currency": CURRENCY}
+
+
+@app.get("/api/settings")
+def settings() -> dict[str, Any]:
+    return {"currency": CURRENCY, "tax_rate": DEFAULT_TAX_RATE, "company": COMPANY}
+
+
+@app.post("/api/quotes/pdf")
+def quotes_pdf(payload: QuotesPayloadIn) -> Response:
+    quotes = [as_dict(quote) for quote in payload.quotes]
+    if not quotes:
+        raise HTTPException(status_code=404, detail="No hay presupuestos para exportar")
     return Response(
-        buffer.getvalue(),
+        render_quotes_pdf(quotes),
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="presupuestos-filtrados.pdf"'},
+    )
+
+
+@app.post("/api/quotes/excel")
+def quotes_excel(payload: QuotesPayloadIn) -> Response:
+    quotes = [as_dict(quote) for quote in payload.quotes]
+    if not quotes:
+        raise HTTPException(status_code=404, detail="No hay presupuestos para exportar")
+    return Response(
+        render_quotes_excel(quotes),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": 'attachment; filename="presupuestos-filtrados.xlsx"'},
     )
 
 
+@app.post("/api/quotes/{quote_id:int}/pdf")
+def quote_pdf(quote_id: int, payload: QuoteSnapshotIn) -> Response:
+    quote = as_dict(payload)
+    number = quote.get("number") or quote_number(quote_id)
+    return Response(
+        render_quotes_pdf([quote]),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{number}.pdf"'},
+    )
+
+
+@app.post("/api/quotes/{quote_id:int}/excel")
+def quote_excel(quote_id: int, payload: QuoteSnapshotIn) -> Response:
+    quote = as_dict(payload)
+    number = quote.get("number") or quote_number(quote_id)
+    return Response(
+        render_quotes_excel([quote]),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{number}.xlsx"'},
+    )
+
+
 @app.post("/api/ai/analyze")
-def ai_analyze(payload: AiPromptIn) -> dict[str, str]:
-    with db() as conn:
-        quotes = fetch_quotes(conn, ids=",".join(str(item) for item in payload.ids), status=payload.status, q=payload.q)
+def ai_analyze(payload: AiAnalyzeIn) -> dict[str, str]:
+    quotes = [as_dict(quote) for quote in payload.quotes]
     context = quote_context(quotes)
-    total = sum(float(quote["total"]) for quote in quotes)
-    accepted = sum(1 for quote in quotes if quote["status"] == "accepted")
+    total = sum(float(quote.get("total", 0)) for quote in quotes)
+    accepted = sum(1 for quote in quotes if quote.get("status") == "accepted")
     fallback = (
         f"Analisis local: hay {len(quotes)} presupuesto(s), {accepted} aceptado(s) y un importe visible de {total:.2f} {CURRENCY}. "
         "Prioriza contactar oportunidades enviadas, cerrar fechas de entrega y revisar presupuestos rechazados para ajustar propuesta."
@@ -685,12 +457,11 @@ def ai_analyze(payload: AiPromptIn) -> dict[str, str]:
 
 
 @app.post("/api/ai/analyze/stream")
-def ai_analyze_stream(payload: AiPromptIn) -> StreamingResponse:
-    with db() as conn:
-        quotes = fetch_quotes(conn, ids=",".join(str(item) for item in payload.ids), status=payload.status, q=payload.q)
+def ai_analyze_stream(payload: AiAnalyzeIn) -> StreamingResponse:
+    quotes = [as_dict(quote) for quote in payload.quotes]
     context = quote_context(quotes)
-    total = sum(float(quote["total"]) for quote in quotes)
-    accepted = sum(1 for quote in quotes if quote["status"] == "accepted")
+    total = sum(float(quote.get("total", 0)) for quote in quotes)
+    accepted = sum(1 for quote in quotes if quote.get("status") == "accepted")
     fallback = (
         f"Analisis local: hay {len(quotes)} presupuesto(s), {accepted} aceptado(s) y un importe visible de {total:.2f} {CURRENCY}. "
         "Prioriza contactar oportunidades enviadas, cerrar fechas de entrega y revisar presupuestos rechazados para ajustar propuesta."
@@ -710,8 +481,7 @@ def ai_analyze_stream(payload: AiPromptIn) -> StreamingResponse:
 
 @app.post("/api/ai/chat")
 def ai_chat(payload: AiChatIn) -> StreamingResponse:
-    with db() as conn:
-        quotes = fetch_quotes(conn, ids=",".join(str(item) for item in payload.ids), status=payload.status, q=payload.q)
+    quotes = [as_dict(quote) for quote in payload.quotes]
     context = quote_context(quotes)
     fallback = "No he podido generar una respuesta con Ollama ahora mismo. Revisa que el servicio local esté activo."
     prompt = (
@@ -726,8 +496,7 @@ def ai_chat(payload: AiChatIn) -> StreamingResponse:
 
 @app.post("/api/ai/quote-draft-summary/stream")
 def ai_quote_draft_summary_stream(payload: QuoteIn) -> StreamingResponse:
-    with db() as conn:
-        context, client_name = quote_payload_context(conn, payload)
+    context, client_name = quote_payload_context(payload)
     fallback = f"Resumen del presupuesto para {client_name}: propuesta por revisar con entrega prevista el {payload.delivery_date}."
     prompt = (
         "Redacta las notas de este presupuesto en español como si fuera un texto escrito por un comercial. "
@@ -742,11 +511,10 @@ def ai_quote_draft_summary_stream(payload: QuoteIn) -> StreamingResponse:
 
 
 @app.post("/api/quotes/{quote_id:int}/ai-summary")
-def ai_quote_summary(quote_id: int) -> dict[str, str]:
-    with db() as conn:
-        quote = fetch_quote(conn, quote_id)
+def ai_quote_summary(quote_id: int, payload: QuoteSnapshotIn) -> dict[str, str]:
+    quote = as_dict(payload)
     fallback = (
-        f"{quote['number']} resume una propuesta para {quote['client_name']} por {quote['total']:.2f} {CURRENCY}, "
+        f"{quote.get('number', f'Q-{quote_id}')} resume una propuesta para {quote.get('client_name', '')} por {float(quote.get('total', 0)):.2f} {CURRENCY}, "
         f"con entrega prevista el {quote.get('delivery_date') or 'sin fecha cerrada'}."
     )
     prompt = (
@@ -757,11 +525,10 @@ def ai_quote_summary(quote_id: int) -> dict[str, str]:
 
 
 @app.post("/api/quotes/{quote_id:int}/ai-summary/stream")
-def ai_quote_summary_stream(quote_id: int) -> StreamingResponse:
-    with db() as conn:
-        quote = fetch_quote(conn, quote_id)
+def ai_quote_summary_stream(quote_id: int, payload: QuoteSnapshotIn) -> StreamingResponse:
+    quote = as_dict(payload)
     fallback = (
-        f"{quote['number']} resume una propuesta para {quote['client_name']} por {quote['total']:.2f} {CURRENCY}, "
+        f"{quote.get('number', f'Q-{quote_id}')} resume una propuesta para {quote.get('client_name', '')} por {float(quote.get('total', 0)):.2f} {CURRENCY}, "
         f"con entrega prevista el {quote.get('delivery_date') or 'sin fecha cerrada'}."
     )
     prompt = (
@@ -773,11 +540,10 @@ def ai_quote_summary_stream(quote_id: int) -> StreamingResponse:
 
 
 @app.post("/api/quotes/{quote_id:int}/ai-followup")
-def ai_quote_followup(quote_id: int) -> dict[str, str]:
-    with db() as conn:
-        quote = fetch_quote(conn, quote_id)
+def ai_quote_followup(quote_id: int, payload: QuoteSnapshotIn) -> dict[str, str]:
+    quote = as_dict(payload)
     fallback = (
-        f"Hola {quote['client_name']}, te escribo para saber si has podido revisar el presupuesto {quote['number']}. "
+        f"Hola {quote.get('client_name', '')}, te escribo para saber si has podido revisar el presupuesto {quote.get('number', f'Q-{quote_id}')}. "
         "Si te encaja, puedo resolver dudas y dejar cerrados los siguientes pasos."
     )
     prompt = (
@@ -788,11 +554,10 @@ def ai_quote_followup(quote_id: int) -> dict[str, str]:
 
 
 @app.post("/api/quotes/{quote_id:int}/ai-followup/stream")
-def ai_quote_followup_stream(quote_id: int) -> StreamingResponse:
-    with db() as conn:
-        quote = fetch_quote(conn, quote_id)
+def ai_quote_followup_stream(quote_id: int, payload: QuoteSnapshotIn) -> StreamingResponse:
+    quote = as_dict(payload)
     fallback = (
-        f"Hola {quote['client_name']}, te escribo para saber si has podido revisar el presupuesto {quote['number']}. "
+        f"Hola {quote.get('client_name', '')}, te escribo para saber si has podido revisar el presupuesto {quote.get('number', f'Q-{quote_id}')}. "
         "Si te encaja, puedo resolver dudas y dejar cerrados los siguientes pasos."
     )
     prompt = (
@@ -801,13 +566,3 @@ def ai_quote_followup_stream(quote_id: int) -> StreamingResponse:
         f"{quote_context([quote])}"
     )
     return StreamingResponse(ollama_stream(prompt, fallback), media_type="text/plain; charset=utf-8")
-
-
-@app.delete("/api/quotes/{quote_id:int}", status_code=204)
-def delete_quote(quote_id: int) -> None:
-    with db() as conn:
-        quote = conn.execute("SELECT id FROM quotes WHERE id = ?", (quote_id,)).fetchone()
-        if not quote:
-            raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
-        conn.execute("DELETE FROM quote_lines WHERE quote_id = ?", (quote_id,))
-        conn.execute("DELETE FROM quotes WHERE id = ?", (quote_id,))

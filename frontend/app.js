@@ -47,7 +47,299 @@ const copyEmailButton = document.querySelector("#copyEmailButton");
 
 let currentQuotes = [];
 let currentItems = [];
+let currentClients = [];
 let currentSettings = { currency: "EUR", company: {} };
+
+const DEMO_DB_NAME = "demo2-local";
+const DEMO_DB_VERSION = 1;
+
+function roundMoney(value) {
+  return Math.round(Number(value || 0) * 100) / 100;
+}
+
+function daysFromNow(days) {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return date;
+}
+
+function isoDateTime(days = 0) {
+  return daysFromNow(days).toISOString();
+}
+
+function isoDate(days = 0) {
+  return daysFromNow(days).toISOString().slice(0, 10);
+}
+
+function computeLineTotal(quantity, unitPrice) {
+  return roundMoney((Number(quantity) || 0) * (Number(unitPrice) || 0));
+}
+
+function computeQuoteTotals(lines, taxRate) {
+  const subtotal = roundMoney(lines.reduce((sum, line) => sum + computeLineTotal(line.quantity, line.unit_price), 0));
+  const taxAmount = roundMoney(subtotal * (Number(taxRate) || 0) / 100);
+  return { subtotal, taxAmount, total: roundMoney(subtotal + taxAmount) };
+}
+
+function createDemoSeed() {
+  const year = new Date().getUTCFullYear();
+  const clients = [
+    { id: 1, name: "Cliente Demo", email: "cliente@example.com", company: "Negocio Local SL", phone: "+34 600 000 000", created_at: isoDateTime(-12) },
+    { id: 2, name: "Clínica Salud Natural", email: "hola@saludnatural.es", company: "Salud Natural S.L.", phone: "+34 611 222 333", created_at: isoDateTime(-10) },
+    { id: 3, name: "Taller Alba", email: "admin@talleralba.com", company: "Taller Alba CB", phone: "+34 622 333 444", created_at: isoDateTime(-9) },
+  ];
+  const items = [
+    { id: 1, name: "Web corporativa", description: "Diseño e implementación de web profesional", unit_price: 950 },
+    { id: 2, name: "Automatización interna", description: "Workflow para reducir tareas manuales", unit_price: 680 },
+    { id: 3, name: "Mantenimiento mensual", description: "Soporte, mejoras y monitorización básica", unit_price: 180 },
+    { id: 4, name: "CRM ligero", description: "Panel comercial para seguimiento de oportunidades", unit_price: 1240 },
+  ];
+  const quoteRows = [
+    {
+      client_id: 1,
+      title: "Proyecto web y automatización",
+      delivery_date: isoDate(14),
+      tax_rate: 21,
+      notes: "Incluye reunión inicial, entrega documentada y soporte de arranque.",
+      status: "sent",
+      created_at: isoDateTime(-11),
+      updated_at: isoDateTime(-11),
+      sent_at: isoDateTime(-9),
+      accepted_at: "",
+      rejected_at: "",
+      lines: [
+        { description: "Web corporativa", quantity: 1, unit_price: 950 },
+        { description: "Automatización interna", quantity: 1, unit_price: 680 },
+      ],
+    },
+    {
+      client_id: 2,
+      title: "Web clínica + seguimiento",
+      delivery_date: isoDate(11),
+      tax_rate: 21,
+      notes: "Propuesta orientada a captación de nuevas citas y automatización de seguimiento.",
+      status: "accepted",
+      created_at: isoDateTime(-8),
+      updated_at: isoDateTime(-7),
+      sent_at: isoDateTime(-7),
+      accepted_at: isoDateTime(-4),
+      rejected_at: "",
+      lines: [
+        { description: "CRM ligero", quantity: 1, unit_price: 1240 },
+        { description: "Mantenimiento mensual", quantity: 3, unit_price: 180 },
+      ],
+    },
+    {
+      client_id: 3,
+      title: "Automatización de taller",
+      delivery_date: isoDate(18),
+      tax_rate: 21,
+      notes: "Pendiente de validar alcance final con el equipo de operaciones.",
+      status: "draft",
+      created_at: isoDateTime(-5),
+      updated_at: isoDateTime(-5),
+      sent_at: "",
+      accepted_at: "",
+      rejected_at: "",
+      lines: [
+        { description: "Automatización interna", quantity: 1, unit_price: 680 },
+        { description: "Mantenimiento mensual", quantity: 2, unit_price: 180 },
+      ],
+    },
+    {
+      client_id: 1,
+      title: "Propuesta de soporte comercial",
+      delivery_date: isoDate(20),
+      tax_rate: 21,
+      notes: "Revisar objeciones de precio antes de reenviar.",
+      status: "rejected",
+      created_at: isoDateTime(-15),
+      updated_at: isoDateTime(-13),
+      sent_at: isoDateTime(-13),
+      accepted_at: "",
+      rejected_at: isoDateTime(-2),
+      lines: [
+        { description: "Mantenimiento mensual", quantity: 6, unit_price: 180 },
+      ],
+    },
+  ];
+
+  const quotes = quoteRows.map((quote, index) => {
+    const client = clients.find(item => item.id === quote.client_id) || {};
+    const { subtotal, taxAmount, total } = computeQuoteTotals(quote.lines, quote.tax_rate);
+    return {
+      id: index + 1,
+      number: `Q-${year}-${String(index + 1).padStart(4, "0")}`,
+      client_id: quote.client_id,
+      client_name: client.name || "",
+      company: client.company || "",
+      email: client.email || "",
+      phone: client.phone || "",
+      title: quote.title,
+      valid_days: 15,
+      delivery_date: quote.delivery_date,
+      tax_rate: quote.tax_rate,
+      subtotal,
+      tax_amount: taxAmount,
+      total,
+      notes: quote.notes,
+      status: quote.status,
+      created_at: quote.created_at,
+      updated_at: quote.updated_at,
+      sent_at: quote.sent_at,
+      accepted_at: quote.accepted_at,
+      rejected_at: quote.rejected_at,
+      lines: quote.lines.map(line => ({ ...line, total: computeLineTotal(line.quantity, line.unit_price) })),
+    };
+  });
+
+  return {
+    settings: {
+      currency: "EUR",
+      tax_rate: 21,
+      company: {
+        name: "Nova Digital Studio",
+        tax_id: "B00000000",
+        email: "hola@example.com",
+        phone: "+34 600 000 000",
+        address: "Calle Demo 1, Madrid",
+      },
+    },
+    clients,
+    items,
+    quotes,
+  };
+}
+
+const demoSeed = createDemoSeed();
+let dbPromise = null;
+
+function openDemoDb() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    const request = indexedDB.open(DEMO_DB_NAME, DEMO_DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains("clients")) db.createObjectStore("clients", { keyPath: "id", autoIncrement: true });
+      if (!db.objectStoreNames.contains("items")) db.createObjectStore("items", { keyPath: "id", autoIncrement: true });
+      if (!db.objectStoreNames.contains("quotes")) db.createObjectStore("quotes", { keyPath: "id", autoIncrement: true });
+    };
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+  });
+  return dbPromise;
+}
+
+async function idbReadAll(storeName) {
+  const db = await openDemoDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, "readonly");
+    const request = tx.objectStore(storeName).getAll();
+    request.onsuccess = () => resolve(request.result || []);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function idbGet(storeName, id) {
+  const db = await openDemoDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, "readonly");
+    const request = tx.objectStore(storeName).get(id);
+    request.onsuccess = () => resolve(request.result || null);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function idbPut(storeName, value) {
+  const db = await openDemoDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, "readwrite");
+    const request = tx.objectStore(storeName).put(value);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function idbAdd(storeName, value) {
+  const db = await openDemoDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, "readwrite");
+    const request = tx.objectStore(storeName).add(value);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function idbDelete(storeName, id) {
+  const db = await openDemoDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, "readwrite");
+    const request = tx.objectStore(storeName).delete(id);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function idbClear(storeName) {
+  const db = await openDemoDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, "readwrite");
+    const request = tx.objectStore(storeName).clear();
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function seedDemoData() {
+  await Promise.all([
+    idbClear("clients"),
+    idbClear("items"),
+    idbClear("quotes"),
+  ]);
+  await Promise.all([
+    Promise.all(demoSeed.clients.map(client => idbPut("clients", client))),
+    Promise.all(demoSeed.items.map(item => idbPut("items", item))),
+    Promise.all(demoSeed.quotes.map(quote => idbPut("quotes", quote))),
+  ]);
+}
+
+async function ensureDemoData() {
+  const [clients, items, quotes] = await Promise.all([
+    idbReadAll("clients"),
+    idbReadAll("items"),
+    idbReadAll("quotes"),
+  ]);
+  if (!clients.length && !items.length && !quotes.length) {
+    await seedDemoData();
+  }
+}
+
+async function resetDemoData() {
+  await seedDemoData();
+  await loadClients();
+  await loadItemsAsLines();
+  await loadQuotes();
+}
+
+function hydrateQuote(quote, clients = currentClients) {
+  const client = clients.find(item => item.id === quote.client_id) || {};
+  const lines = (quote.lines || []).map(line => ({
+    ...line,
+    total: computeLineTotal(line.quantity, line.unit_price),
+  }));
+  const totals = computeQuoteTotals(lines, quote.tax_rate);
+  return {
+    ...quote,
+    client_name: client.name || quote.client_name || "",
+    company: client.company || quote.company || "",
+    email: client.email || quote.email || "",
+    phone: client.phone || quote.phone || "",
+    lines,
+    subtotal: roundMoney(quote.subtotal ?? totals.subtotal),
+    tax_amount: roundMoney(quote.tax_amount ?? totals.taxAmount),
+    total: roundMoney(quote.total ?? totals.total),
+  };
+}
 
 const statusLabels = {
   draft: "Borrador",
@@ -246,6 +538,27 @@ async function streamApi(path, payload, onChunk, signal) {
   if (tail) onChunk(tail);
 }
 
+async function downloadBlob(path, payload, filename) {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload || {}),
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.detail || "Error inesperado");
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 function showMessage(text, isError = false) {
   message.textContent = text;
   message.classList.toggle("error", isError);
@@ -303,7 +616,11 @@ function getFilteredQuotes() {
 }
 
 async function loadSettings() {
-  currentSettings = await api("/api/settings");
+  try {
+    currentSettings = await api("/api/settings");
+  } catch (error) {
+    currentSettings = demoSeed.settings;
+  }
   const company = currentSettings.company || {};
   companyBox.innerHTML = `
     <strong>${escapeHtml(company.name || "Empresa emisora")}</strong>
@@ -314,7 +631,8 @@ async function loadSettings() {
 }
 
 async function loadClients() {
-  const clients = await api("/api/clients");
+  currentClients = await idbReadAll("clients");
+  const clients = [...currentClients].sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || ""))).reverse();
   clientSelect.innerHTML = [
     `<option value="__new__">+ Crear nuevo cliente</option>`,
     ...clients.map(client =>
@@ -325,19 +643,20 @@ async function loadClients() {
 }
 
 async function loadItemsAsLines() {
-  currentItems = await api("/api/items");
+  currentItems = await idbReadAll("items");
   renderTemplateList();
   linesEl.innerHTML = "";
   currentItems.slice(0, 2).forEach(item => addLine(item.description, 1, item.unit_price));
 }
 
 async function loadItems() {
-  currentItems = await api("/api/items");
+  currentItems = await idbReadAll("items");
   renderTemplateList();
 }
 
 async function loadQuotes() {
-  currentQuotes = await api("/api/quotes");
+  const quotes = await idbReadAll("quotes");
+  currentQuotes = quotes.map(quote => hydrateQuote(quote)).sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
   renderAll();
 }
 
@@ -370,8 +689,8 @@ function renderQuotes(quotes) {
         <button data-ai-summary="${quote.id}">Resumen IA</button>
         <button data-ai-followup="${quote.id}">Email IA</button>
         <button data-duplicate="${quote.id}">Duplicar</button>
-        <a class="buttonLink" href="/api/quotes/${quote.id}/pdf" target="_blank" rel="noreferrer">Exportar PDF</a>
-        <a class="buttonLink" href="/api/quotes/${quote.id}/excel" target="_blank" rel="noreferrer">Exportar Excel</a>
+        <button class="buttonLink" type="button" data-download-pdf="${quote.id}">Exportar PDF</button>
+        <button class="buttonLink" type="button" data-download-excel="${quote.id}">Exportar Excel</button>
         <div class="actionGroup">
           <button class="editAction" data-edit="${quote.id}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg> Editar</button>
           <button class="deleteAction" data-delete="${quote.id}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg> Eliminar</button>
@@ -477,6 +796,73 @@ function quotePayloadFromForm() {
   };
 }
 
+function validateLocalDeliveryDate(value) {
+  const selected = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(selected.getTime())) throw new Error("Fecha de entrega no válida");
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  if (selected < today) throw new Error("La fecha de entrega no puede estar en el pasado");
+  return value;
+}
+
+async function saveQuoteLocal(payload, quoteId = null) {
+  const client = currentClients.find(item => item.id === Number(payload.client_id));
+  if (!client) throw new Error("Cliente no encontrado");
+  validateLocalDeliveryDate(payload.delivery_date);
+  const lines = payload.lines.map(line => ({
+    description: line.description,
+    quantity: Number(line.quantity),
+    unit_price: Number(line.unit_price),
+    total: computeLineTotal(line.quantity, line.unit_price),
+  }));
+  const { subtotal, taxAmount, total } = computeQuoteTotals(lines, payload.tax_rate);
+
+  if (quoteId) {
+    const current = await idbGet("quotes", Number(quoteId));
+    if (!current) throw new Error("Presupuesto no encontrado");
+    const updated = {
+      ...current,
+      client_id: Number(payload.client_id),
+      title: payload.title,
+      delivery_date: payload.delivery_date,
+      tax_rate: Number(payload.tax_rate),
+      subtotal,
+      tax_amount: taxAmount,
+      total,
+      notes: payload.notes,
+      updated_at: isoDateTime(),
+      lines,
+    };
+    await idbPut("quotes", updated);
+    return hydrateQuote(updated);
+  }
+
+  const createdAt = isoDateTime();
+  const base = {
+    client_id: Number(payload.client_id),
+    title: payload.title,
+    valid_days: 15,
+    delivery_date: payload.delivery_date,
+    tax_rate: Number(payload.tax_rate),
+    subtotal,
+    tax_amount: taxAmount,
+    total,
+    notes: payload.notes,
+    status: "draft",
+    created_at: createdAt,
+    updated_at: createdAt,
+    sent_at: "",
+    accepted_at: "",
+    rejected_at: "",
+    lines,
+  };
+  const id = await idbAdd("quotes", base);
+  const number = `Q-${new Date().getUTCFullYear()}-${String(id).padStart(4, "0")}`;
+  const created = { ...base, id, number };
+  await idbPut("quotes", created);
+  return hydrateQuote(created);
+}
+
 function openQuoteEditor(mode = "create") {
   editorEyebrow.textContent = mode === "edit" ? "Editar presupuesto" : "Nuevo presupuesto";
   editorTitle.textContent = mode === "edit" ? "Actualizar presupuesto" : "Crear presupuesto";
@@ -547,8 +933,8 @@ function showQuoteDetail(quote) {
     </div>
     ${quote.notes ? `<div class="quoteNotes"><span>Notas</span><p>${escapeHtml(quote.notes)}</p></div>` : ""}
     <div class="actions">
-      <a class="buttonLink" href="/api/quotes/${quote.id}/pdf" target="_blank" rel="noreferrer">Descargar PDF</a>
-      <a class="buttonLink" href="/api/quotes/${quote.id}/excel" target="_blank" rel="noreferrer">Descargar Excel</a>
+      <button class="buttonLink" type="button" data-download-pdf="${quote.id}">Descargar PDF</button>
+      <button class="buttonLink" type="button" data-download-excel="${quote.id}">Descargar Excel</button>
     </div>
   `;
   quoteDialog.showModal();
@@ -562,12 +948,13 @@ async function saveQuickClient() {
     return;
   }
   try {
-    const created = await api("/api/clients", { method: "POST", body: JSON.stringify(payload) });
+    const createdAt = isoDateTime();
+    const created = await idbAdd("clients", { ...payload, created_at: createdAt });
     inputs.forEach(input => {
       input.value = "";
     });
     await loadClients();
-    clientSelect.value = String(created.id);
+    clientSelect.value = String(created);
     setClientCreateVisible(false);
     showMessage("Cliente guardado.");
   } catch (error) {
@@ -582,10 +969,8 @@ quoteForm.addEventListener("submit", async event => {
     showMessage("Guarda primero el nuevo cliente o selecciona uno existente.", true);
     return;
   }
-  const method = quoteId ? "PUT" : "POST";
-  const path = quoteId ? `/api/quotes/${quoteId}` : "/api/quotes";
   try {
-    const quote = await api(path, { method, body: JSON.stringify(quotePayloadFromForm()) });
+    const quote = await saveQuoteLocal(quotePayloadFromForm(), quoteId || null);
     showMessage(quoteId ? `Presupuesto ${quote.number} actualizado.` : `Presupuesto ${quote.number} creado.`);
     resetQuoteForm();
     closeQuoteEditor();
@@ -605,10 +990,18 @@ quotesEl.addEventListener("click", async event => {
   const aiFollowup = event.target.closest("[data-ai-followup]");
   try {
     if (button) {
-      await api(`/api/quotes/${button.dataset.id}/status`, {
-        method: "PATCH",
-        body: JSON.stringify({ status: button.dataset.status }),
-      });
+      const quote = await idbGet("quotes", Number(button.dataset.id));
+      if (!quote) throw new Error("Presupuesto no encontrado");
+      const timestamp = isoDateTime();
+      const updated = {
+        ...quote,
+        status: button.dataset.status,
+        sent_at: button.dataset.status === "sent" ? timestamp : "",
+        accepted_at: button.dataset.status === "accepted" ? timestamp : "",
+        rejected_at: button.dataset.status === "rejected" ? timestamp : "",
+        updated_at: timestamp,
+      };
+      await idbPut("quotes", updated);
       showMessage(`Estado actualizado a ${statusLabels[button.dataset.status]}.`);
       await loadQuotes();
       return;
@@ -633,6 +1026,14 @@ quotesEl.addEventListener("click", async event => {
       await openEmailAi(aiFollowup.dataset.aiFollowup);
       return;
     }
+    if (event.target.closest("[data-download-pdf]")) {
+      await exportQuote(Number(event.target.closest("[data-download-pdf]").dataset.downloadPdf), "pdf");
+      return;
+    }
+    if (event.target.closest("[data-download-excel]")) {
+      await exportQuote(Number(event.target.closest("[data-download-excel]").dataset.downloadExcel), "excel");
+      return;
+    }
     if (deleteButton) {
       await deleteQuote(Number(deleteButton.dataset.delete));
     }
@@ -644,10 +1045,16 @@ quotesEl.addEventListener("click", async event => {
 async function duplicateQuote(quoteId) {
   const quote = currentQuotes.find(item => item.id === quoteId);
   if (!quote) return;
+  const deliveryDate = (() => {
+    const selected = new Date(`${quote.delivery_date || ""}T00:00:00`);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return Number.isNaN(selected.getTime()) || selected < today ? defaultDeliveryDate() : quote.delivery_date;
+  })();
   const payload = {
     client_id: quote.client_id,
     title: `${quote.title} (copia)`,
-    delivery_date: quote.delivery_date || defaultDeliveryDate(),
+    delivery_date: deliveryDate,
     tax_rate: quote.tax_rate,
     notes: quote.notes,
     lines: quote.lines.map(line => ({
@@ -656,7 +1063,7 @@ async function duplicateQuote(quoteId) {
       unit_price: line.unit_price,
     })),
   };
-  const created = await api("/api/quotes", { method: "POST", body: JSON.stringify(payload) });
+  const created = await saveQuoteLocal(payload);
   showMessage(`Presupuesto duplicado como ${created.number}.`);
   await loadQuotes();
 }
@@ -666,28 +1073,28 @@ async function deleteQuote(quoteId) {
   if (!quote) return;
   const confirmed = window.confirm(`Eliminar ${quote.number}? Esta accion no se puede deshacer.`);
   if (!confirmed) return;
-  await api(`/api/quotes/${quoteId}`, { method: "DELETE" });
+  await idbDelete("quotes", quoteId);
   showMessage(`Presupuesto ${quote.number} eliminado.`);
   await loadQuotes();
 }
 
-function filteredQueryString() {
-  const filtered = getFilteredQuotes();
-  const params = new URLSearchParams();
-  if (filtered.length) params.set("ids", filtered.map(quote => quote.id).join(","));
-  if (statusFilter.value) params.set("status", statusFilter.value);
-  if (searchInput.value.trim()) params.set("q", searchInput.value.trim());
-  return params.toString();
-}
-
-function exportFiltered(format) {
+async function exportFiltered(format) {
   const filtered = getFilteredQuotes();
   if (!filtered.length) {
     showMessage("No hay presupuestos visibles para exportar.", true);
     return;
   }
   const path = format === "excel" ? "/api/quotes/excel" : "/api/quotes/pdf";
-  window.open(`${path}?${filteredQueryString()}`, "_blank", "noopener,noreferrer");
+  const filename = format === "excel" ? "presupuestos-filtrados.xlsx" : "presupuestos-filtrados.pdf";
+  await downloadBlob(path, { quotes: filtered }, filename);
+}
+
+async function exportQuote(quoteId, format) {
+  const quote = currentQuotes.find(item => item.id === Number(quoteId));
+  if (!quote) return;
+  const path = format === "excel" ? `/api/quotes/${quote.id}/excel` : `/api/quotes/${quote.id}/pdf`;
+  const filename = format === "excel" ? `${quote.number}.xlsx` : `${quote.number}.pdf`;
+  await downloadBlob(path, quote, filename);
 }
 
 let aiLoading = false;
@@ -738,9 +1145,7 @@ function appendMarkdownChunk(target, chunk) {
 function filteredAiPayload(extra = {}) {
   const filtered = getFilteredQuotes();
   return {
-    ids: filtered.map(quote => quote.id),
-    status: statusFilter.value,
-    q: searchInput.value.trim(),
+    quotes: filtered,
     ...extra,
   };
 }
@@ -783,7 +1188,7 @@ async function openEmailAi(quoteId) {
   setAiLoading(true);
   let hasStarted = false;
   try {
-    await streamApi(`/api/quotes/${quoteId}/ai-followup/stream`, {}, chunk => {
+    await streamApi(`/api/quotes/${quoteId}/ai-followup/stream`, quote || {}, chunk => {
       if (currentController?.signal.aborted) return;
       if (!hasStarted) {
         hasStarted = true;
@@ -814,7 +1219,7 @@ async function openSummaryChat(quoteId) {
   currentController = new AbortController();
   setAiLoading(true);
   try {
-    await streamApi(`/api/quotes/${quoteId}/ai-summary/stream`, {}, chunk => appendMarkdownChunk(answer, chunk), currentController.signal);
+    await streamApi(`/api/quotes/${quoteId}/ai-summary/stream`, quote || {}, chunk => appendMarkdownChunk(answer, chunk), currentController.signal);
   } catch (error) {
     if (error.name !== "AbortError") appendMarkdownChunk(answer, error.message);
   } finally {
@@ -978,7 +1383,7 @@ templateForm.addEventListener("submit", async event => {
     return;
   }
   try {
-    await api("/api/items", { method: "POST", body: JSON.stringify(payload) });
+    await idbAdd("items", payload);
     showMessage(`Plantilla "${payload.name}" guardada.`);
     setTemplateFormVisible(false);
     await loadItems();
@@ -1003,7 +1408,7 @@ templateList.addEventListener("click", async event => {
       if (!item) return;
       const confirmed = window.confirm(`Borrar la plantilla "${item.name}"?`);
       if (!confirmed) return;
-      await api(`/api/items/${item.id}`, { method: "DELETE" });
+      await idbDelete("items", item.id);
       showMessage(`Plantilla "${item.name}" borrada.`);
       await loadItems();
     }
@@ -1034,6 +1439,21 @@ statusFilter.addEventListener("change", renderAll);
 closeModal.addEventListener("click", () => quoteDialog.close());
 aiAnalyzeButton.addEventListener("click", runAnalysisChat);
 document.querySelector("#chartsButton").addEventListener("click", openChartsDialog);
+document.querySelector("#resetDemoButton").addEventListener("click", async () => {
+  const confirmed = window.confirm("Esto borrará tus cambios locales y restaurará la demo por defecto. ¿Continuar?");
+  if (!confirmed) return;
+  try {
+    abortStream();
+    quoteDialog.close();
+    quoteEditorDialog.close();
+    templateDialog.close();
+    emailDialog.close();
+    await resetDemoData();
+    showMessage("Demo restablecida.");
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+});
 const chartsDialog = document.querySelector("#chartsDialog");
 document.querySelector("#closeCharts").addEventListener("click", () => {
   Object.values(chartsInstance).forEach(c => { if (c) c.destroy(); });
@@ -1044,8 +1464,35 @@ chartsDialog.addEventListener("close", () => {
   Object.values(chartsInstance).forEach(c => { if (c) c.destroy(); });
   chartsInstance = { bar: null, pie: null, line: null };
 });
-exportPdfButton.addEventListener("click", () => exportFiltered("pdf"));
-exportExcelButton.addEventListener("click", () => exportFiltered("excel"));
+exportPdfButton.addEventListener("click", async () => {
+  try {
+    await exportFiltered("pdf");
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+});
+exportExcelButton.addEventListener("click", async () => {
+  try {
+    await exportFiltered("excel");
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+});
+quoteDetail.addEventListener("click", async event => {
+  try {
+    const pdfButton = event.target.closest("[data-download-pdf]");
+    const excelButton = event.target.closest("[data-download-excel]");
+    if (pdfButton) {
+      await exportQuote(Number(pdfButton.dataset.downloadPdf), "pdf");
+      return;
+    }
+    if (excelButton) {
+      await exportQuote(Number(excelButton.dataset.downloadExcel), "excel");
+    }
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+});
 closeAiDrawer.addEventListener("click", () => {
   abortStream();
   setAiDrawerOpen(false);
@@ -1066,4 +1513,4 @@ closeEmailDialog.addEventListener("click", () => {
 });
 copyEmailButton.addEventListener("click", copyEmailText);
 
-loadSettings().then(loadClients).then(loadItemsAsLines).then(loadQuotes).catch(error => showMessage(error.message, true));
+ensureDemoData().then(loadSettings).then(loadClients).then(loadItemsAsLines).then(loadQuotes).catch(error => showMessage(error.message, true));
