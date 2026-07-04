@@ -21,8 +21,8 @@ Mini CRM para crear presupuestos, calcular impuestos y seguir oportunidades come
 - Gráfico de barras del pipeline comercial.
 - **Gráficos interactivos** (Chart.js): barras por estado, dona por facturación y línea de importes por presupuesto.
 
-### Inteligencia artificial local (Ollama)
-- Chat lateral con IA (Llama 3.1) con markdown renderizado (incluye tablas).
+### Inteligencia artificial en la nube (DeepInfra)
+- Chat lateral con IA con markdown renderizado (incluye tablas).
 - Análisis de presupuestos filtrados con streaming.
 - Resumen individual de cada presupuesto.
 - Resumen del borrador actual directamente en el campo de notas del formulario.
@@ -30,6 +30,7 @@ Mini CRM para crear presupuestos, calcular impuestos y seguir oportunidades come
 - Botón **Stop** para cancelar la respuesta de la IA en curso.
 - Cancelación automática de peticiones al cerrar diálogos o recargar la página.
 - Bloqueo de controles durante la generación para evitar interferencias.
+- Conteo interno de tokens con `AutoTokenizer` de Llama 3.1 y límite acumulado de 2 EUR.
 
 ### UX
 - Modal de detalle con fechas comerciales (creado, enviado, aceptado).
@@ -43,7 +44,10 @@ Mini CRM para crear presupuestos, calcular impuestos y seguir oportunidades come
 - Base de datos: IndexedDB en el navegador
 - Frontend: HTML, CSS y JavaScript vanilla
 - Gráficos: Chart.js vía CDN
-- IA local: Ollama (llama3.1:8b)
+- IA en la nube: DeepInfra (OpenAI-compatible)
+- Requiere configurar `DEEPINFRA_API_KEY` en `.env`
+- El backend estima coste con `LLAMA_TOKENIZER_MODEL`, `DEEPINFRA_INPUT_PRICE_PER_1M`, `DEEPINFRA_OUTPUT_PRICE_PER_1M` y bloquea nuevas llamadas al llegar a `AI_SPEND_LIMIT_EUR`.
+- Si el tokenizer de Llama 3.1 requiere acceso, define `HUGGINGFACE_HUB_TOKEN` en `.env`.
 - Despliegue: Docker / Docker Compose
 
 ## Ejecutar en local sin Docker
@@ -89,7 +93,7 @@ docker compose up --build
 ### Presupuestos
 - Exportación PDF y Excel vía `POST` enviando el presupuesto o la selección filtrada al backend.
 
-### IA (Ollama)
+### IA (DeepInfra)
 - `POST /api/ai/analyze` — análisis síncrono del pipeline
 - `POST /api/ai/analyze/stream` — análisis con streaming
 - `POST /api/ai/chat` — chat libre con contexto de presupuestos

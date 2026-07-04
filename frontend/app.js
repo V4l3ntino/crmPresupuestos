@@ -1127,7 +1127,7 @@ function setAiDrawerOpen(isOpen) {
 function appendDrawerMessage(role, text) {
   const messageEl = document.createElement("article");
   messageEl.className = `drawerMessage ${role}`;
-  messageEl.innerHTML = `<span>${role === "user" ? "Tú" : "Llama 3.1:8B"}</span><div class="markdownBody"></div>`;
+  messageEl.innerHTML = `<span>${role === "user" ? "Tú" : "IA"}</span><div class="markdownBody"></div>`;
   const body = messageEl.querySelector(".markdownBody");
   body.dataset.raw = text;
   body.innerHTML = role === "assistant" ? renderMarkdown(text) : `<p>${escapeHtml(text)}</p>`;
@@ -1234,7 +1234,7 @@ async function summarizeDraftQuote() {
     return;
   }
   const textarea = quoteForm.elements.notes;
-  textarea.value = "Generando resumen con Llama 3.1:8B...";
+    textarea.value = "Generando resumen con IA...";
   abortStream();
   currentController = new AbortController();
   setAiLoading(true);

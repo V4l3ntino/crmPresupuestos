@@ -1,12 +1,14 @@
 import json
+import logging
 import os
-from contextlib import suppress
+import re
+import threading
 from datetime import datetime
 from html import escape
 from io import BytesIO
 from pathlib import Path
 from typing import Any, Literal
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from dotenv import load_dotenv
@@ -17,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from pydantic import BaseModel, EmailStr, Field
+from transformers import AutoTokenizer
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
@@ -29,9 +32,16 @@ load_dotenv(ROOT / ".env")
 
 DEFAULT_TAX_RATE = float(os.getenv("DEFAULT_TAX_RATE", "21"))
 CURRENCY = os.getenv("CURRENCY", "EUR")
-OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434/api/generate")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.1:8b")
-OLLAMA_TIMEOUT = int(os.getenv("OLLAMA_TIMEOUT", "120"))
+DEEPINFRA_API_URL = os.getenv("DEEPINFRA_API_URL", "https://api.deepinfra.com/v1/openai/chat/completions")
+DEEPINFRA_API_KEY = os.getenv("DEEPINFRA_API_KEY", "")
+DEEPINFRA_MODEL = os.getenv("DEEPINFRA_MODEL", "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo")
+LLAMA_TOKENIZER_MODEL = os.getenv("LLAMA_TOKENIZER_MODEL", "meta-llama/Meta-Llama-3.1-8B-Instruct")
+DEEPINFRA_TIMEOUT = int(os.getenv("DEEPINFRA_TIMEOUT", "120"))
+AI_SPEND_LIMIT_EUR = float(os.getenv("AI_SPEND_LIMIT_EUR", "2"))
+DEEPINFRA_INPUT_PRICE_PER_1M = float(os.getenv("DEEPINFRA_INPUT_PRICE_PER_1M", "0.02"))
+DEEPINFRA_OUTPUT_PRICE_PER_1M = float(os.getenv("DEEPINFRA_OUTPUT_PRICE_PER_1M", "0.03"))
+DEEPINFRA_MAX_COMPLETION_TOKENS = int(os.getenv("DEEPINFRA_MAX_COMPLETION_TOKENS", "1024"))
+HUGGINGFACE_HUB_TOKEN = os.getenv("HUGGINGFACE_HUB_TOKEN", "") or os.getenv("HF_TOKEN", "")
 COMPANY = {
     "name": os.getenv("COMPANY_NAME", "Nova Digital Studio"),
     "tax_id": os.getenv("COMPANY_TAX_ID", "B00000000"),
@@ -39,6 +49,36 @@ COMPANY = {
     "phone": os.getenv("COMPANY_PHONE", "+34 600 000 000"),
     "address": os.getenv("COMPANY_ADDRESS", "Calle Demo 1, Madrid"),
 }
+
+logger = logging.getLogger(__name__)
+TOKENIZER_LOCK = threading.Lock()
+ACCOUNTING_LOCK = threading.Lock()
+TOKENIZER: AutoTokenizer | None = None
+TOKENIZER_IS_APPROXIMATE = False
+AI_ACCOUNTING = {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "estimated_cost_eur": 0.0,
+    "reserved_cost_eur": 0.0,
+}
+
+
+class ApproxTokenizer:
+    def apply_chat_template(self, messages: list[dict[str, str]], tokenize: bool = False, add_generation_prompt: bool = False) -> list[int] | str:
+        rendered = []
+        for message in messages:
+            rendered.append(f"{message['role']}: {message['content']}")
+        if add_generation_prompt:
+            rendered.append("assistant:")
+        text = "\n".join(rendered)
+        return self.encode(text) if tokenize else text
+
+    def encode(self, text: str, add_special_tokens: bool = False) -> list[int]:
+        parts = re.findall(r"\w+|[^\w\s]", text, flags=re.UNICODE)
+        tokens = [abs(hash(part)) % 2_000_000_000 for part in parts]
+        if add_special_tokens and tokens:
+            return [1, *tokens, 2]
+        return tokens or [0]
 
 
 class ClientIn(BaseModel):
@@ -176,17 +216,49 @@ def quote_matches_search(quote: dict[str, Any], term: str) -> bool:
 
 
 def quote_context(quotes: list[dict[str, Any]]) -> str:
-    blocks = []
-    for quote in quotes:
-        lines = "; ".join(
-            f"{line['description']} ({line['quantity']} x {line['unit_price']} {CURRENCY})"
-            for line in quote.get("lines", [])
-        )
-        blocks.append(
-            f"{quote.get('number', '')} | {quote.get('title', '')} | {quote.get('client_name', '')} | {quote.get('status', '')} | "
-            f"{float(quote.get('total', 0)):.2f} {CURRENCY} | entrega {quote.get('delivery_date') or 'sin fecha'} | {lines}"
-        )
-    return "\n".join(blocks)
+    payload = {
+        "currency": CURRENCY,
+        "metrics": {
+            "count": len(quotes),
+            "accepted": sum(1 for quote in quotes if quote.get("status") == "accepted"),
+            "total": round(sum(float(quote.get("total", 0)) for quote in quotes), 2),
+        },
+        "quotes": [
+            {
+                "accepted_at": quote.get("accepted_at", ""),
+                "client_name": quote.get("client_name", ""),
+                "company": quote.get("company", ""),
+                "created_at": quote.get("created_at", ""),
+                "delivery_date": quote.get("delivery_date", ""),
+                "email": quote.get("email", ""),
+                "id": quote.get("id", 0),
+                "lines": [
+                    {
+                        "description": line.get("description", ""),
+                        "quantity": int(line.get("quantity", 0)),
+                        "total": round(float(line_total(line)), 2),
+                        "unit_price": round(float(line.get("unit_price", 0)), 2),
+                    }
+                    for line in quote.get("lines", [])
+                ],
+                "notes": quote.get("notes", ""),
+                "number": quote.get("number", ""),
+                "phone": quote.get("phone", ""),
+                "rejected_at": quote.get("rejected_at", ""),
+                "sent_at": quote.get("sent_at", ""),
+                "status": quote.get("status", ""),
+                "subtotal": round(float(quote.get("subtotal", 0)), 2),
+                "tax_amount": round(float(quote.get("tax_amount", 0)), 2),
+                "tax_rate": round(float(quote.get("tax_rate", DEFAULT_TAX_RATE)), 2),
+                "title": quote.get("title", ""),
+                "total": round(float(quote.get("total", 0)), 2),
+                "updated_at": quote.get("updated_at", ""),
+                "valid_days": int(quote.get("valid_days", 15)),
+            }
+            for quote in quotes
+        ],
+    }
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
 
 
 def quote_payload_context(payload: QuoteIn) -> tuple[str, str]:
@@ -194,48 +266,313 @@ def quote_payload_context(payload: QuoteIn) -> tuple[str, str]:
     subtotal = round(sum(line.quantity * line.unit_price for line in payload.lines), 2)
     tax_amount = round(subtotal * payload.tax_rate / 100, 2)
     total = round(subtotal + tax_amount, 2)
-    line_context = "; ".join(
-        f"{line.description} ({line.quantity} x {line.unit_price:.2f} {CURRENCY} = {line.quantity * line.unit_price:.2f} {CURRENCY})"
-        for line in payload.lines
-    )
-    context = (
-        f"Borrador | {payload.title} | cliente {payload.client_id} | entrega {payload.delivery_date} | "
-        f"subtotal {subtotal:.2f} {CURRENCY} | IVA {tax_amount:.2f} {CURRENCY} | total {total:.2f} {CURRENCY} | "
-        f"conceptos: {line_context} | notas: {payload.notes or 'Sin notas'}"
-    )
-    return context, f"Cliente {payload.client_id}"
+    context = {
+        "currency": CURRENCY,
+        "draft": {
+            "client_id": payload.client_id,
+            "delivery_date": payload.delivery_date,
+            "lines": [
+                {
+                    "description": line.description,
+                    "quantity": line.quantity,
+                    "total": round(line.quantity * line.unit_price, 2),
+                    "unit_price": round(line.unit_price, 2),
+                }
+                for line in payload.lines
+            ],
+            "notes": payload.notes or "",
+            "subtotal": subtotal,
+            "tax_amount": tax_amount,
+            "tax_rate": round(payload.tax_rate, 2),
+            "title": payload.title,
+            "total": total,
+        },
+    }
+    return json.dumps(context, ensure_ascii=False, separators=(",", ":"), sort_keys=True), f"Cliente {payload.client_id}"
 
 
-def ollama_generate(prompt: str, fallback: str) -> str:
-    data = json.dumps({"model": OLLAMA_MODEL, "prompt": prompt, "stream": False}).encode()
-    request = Request(OLLAMA_URL, data=data, headers={"Content-Type": "application/json"}, method="POST")
+def build_messages(system_prompt: str, user_content: str) -> list[dict[str, str]]:
+    return [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_content},
+    ]
+
+
+def get_tokenizer() -> AutoTokenizer:
+    global TOKENIZER, TOKENIZER_IS_APPROXIMATE
+    with TOKENIZER_LOCK:
+        if TOKENIZER is None:
+            try:
+                TOKENIZER = AutoTokenizer.from_pretrained(
+                    LLAMA_TOKENIZER_MODEL,
+                    use_fast=True,
+                    token=HUGGINGFACE_HUB_TOKEN or None,
+                )
+                logger.info("Loaded exact Llama 3.1 tokenizer from Hugging Face")
+            except Exception as exc:
+                TOKENIZER = ApproxTokenizer()  # type: ignore[assignment]
+                TOKENIZER_IS_APPROXIMATE = True
+                logger.warning(
+                    "Falling back to approximate tokenizer because the exact Llama 3.1 tokenizer could not be loaded: %s",
+                    exc,
+                )
+        return TOKENIZER
+
+
+def estimate_prompt_tokens(messages: list[dict[str, str]]) -> int:
+    tokenizer = get_tokenizer()
     try:
-        with urlopen(request, timeout=OLLAMA_TIMEOUT) as response:
+        encoded = tokenizer.apply_chat_template(messages, tokenize=True, add_generation_prompt=True)
+        return len(encoded)
+    except Exception:
+        rendered = "".join(f"{message['role']}: {message['content']}\n" for message in messages)
+        return len(tokenizer.encode(rendered, add_special_tokens=True))
+
+
+def estimate_completion_tokens(text: str) -> int:
+    tokenizer = get_tokenizer()
+    cleaned = text.replace("</s>", "")
+    return len(tokenizer.encode(cleaned, add_special_tokens=False))
+
+
+def tokens_to_cost_eur(prompt_tokens: int, completion_tokens: int) -> float:
+    return (prompt_tokens * DEEPINFRA_INPUT_PRICE_PER_1M + completion_tokens * DEEPINFRA_OUTPUT_PRICE_PER_1M) / 1_000_000
+
+
+def accounting_snapshot() -> dict[str, float | int]:
+    with ACCOUNTING_LOCK:
+        return dict(AI_ACCOUNTING)
+
+
+def reserve_budget(prompt_tokens: int) -> tuple[int, float]:
+    prompt_cost = tokens_to_cost_eur(prompt_tokens, 0)
+    with ACCOUNTING_LOCK:
+        spent = AI_ACCOUNTING["estimated_cost_eur"]
+        reserved = AI_ACCOUNTING["reserved_cost_eur"]
+        available = AI_SPEND_LIMIT_EUR - spent - reserved
+        if available <= prompt_cost:
+            raise HTTPException(status_code=402, detail="Se alcanzó el límite de 2 EUR para IA")
+        remaining_after_prompt = available - prompt_cost
+        max_completion_tokens = int((remaining_after_prompt * 1_000_000) / DEEPINFRA_OUTPUT_PRICE_PER_1M)
+        if max_completion_tokens <= 0:
+            raise HTTPException(status_code=402, detail="Se alcanzó el límite de 2 EUR para IA")
+        max_completion_tokens = min(DEEPINFRA_MAX_COMPLETION_TOKENS, max_completion_tokens)
+        reserved_cost = prompt_cost + tokens_to_cost_eur(0, max_completion_tokens)
+        if reserved_cost > available:
+            max_completion_tokens = max(1, int(((available - prompt_cost) * 1_000_000) / DEEPINFRA_OUTPUT_PRICE_PER_1M))
+            reserved_cost = prompt_cost + tokens_to_cost_eur(0, max_completion_tokens)
+            if reserved_cost > available:
+                raise HTTPException(status_code=402, detail="Se alcanzó el límite de 2 EUR para IA")
+        AI_ACCOUNTING["reserved_cost_eur"] += reserved_cost
+        return max_completion_tokens, reserved_cost
+
+
+def finalize_usage(reserved_cost: float, prompt_tokens: int, completion_tokens: int) -> float:
+    cost = tokens_to_cost_eur(prompt_tokens, completion_tokens)
+    with ACCOUNTING_LOCK:
+        AI_ACCOUNTING["reserved_cost_eur"] = max(0.0, AI_ACCOUNTING["reserved_cost_eur"] - reserved_cost)
+        AI_ACCOUNTING["prompt_tokens"] += prompt_tokens
+        AI_ACCOUNTING["completion_tokens"] += completion_tokens
+        AI_ACCOUNTING["estimated_cost_eur"] += cost
+        logger.info(
+            "AI usage prompt_tokens=%s completion_tokens=%s cost_eur=%.6f total_cost_eur=%.6f",
+            prompt_tokens,
+            completion_tokens,
+            cost,
+            AI_ACCOUNTING["estimated_cost_eur"],
+        )
+        return AI_ACCOUNTING["estimated_cost_eur"]
+
+
+def release_reservation(reserved_cost: float) -> None:
+    if reserved_cost <= 0:
+        return
+    with ACCOUNTING_LOCK:
+        AI_ACCOUNTING["reserved_cost_eur"] = max(0.0, AI_ACCOUNTING["reserved_cost_eur"] - reserved_cost)
+
+
+def ensure_deepinfra_key() -> None:
+    if not DEEPINFRA_API_KEY:
+        raise HTTPException(status_code=500, detail="Falta configurar DEEPINFRA_API_KEY en el backend")
+
+
+def http_error_detail(exc: HTTPError) -> str:
+    body = exc.read().decode(errors="ignore")
+    if body:
+        try:
+            payload = json.loads(body)
+            if isinstance(payload, dict):
+                if isinstance(payload.get("error"), dict):
+                    return str(payload["error"].get("message") or payload["error"].get("type") or body)
+                return str(payload.get("detail") or payload.get("message") or body)
+        except json.JSONDecodeError:
+            return body
+    return exc.reason if isinstance(exc.reason, str) else f"HTTP {exc.code}"
+
+
+ANALYZE_PROMPT = (
+    "Eres consultor comercial senior dentro de un CRM de presupuestos.\n"
+    "Analiza SOLO el contenido del bloque CONTEXTO. No inventes datos.\n"
+    "Responde en español.\n"
+    "Responde de forma breve, directa y al grano.\n"
+    "No escribas introducciones largas ni recomendaciones genéricas.\n"
+    "Si falta un dato, di 'no consta'.\n"
+    "Devuelve exactamente estas secciones y en este orden: Resumen rapido, Presupuestos prioritarios, Riesgos, Siguiente accion.\n"
+    "En cada sección usa 1 a 3 bullets máximo.\n"
+    "En prioridades, ordena por probabilidad de cierre, estado, importe, antiguedad y fecha de entrega.\n"
+    "Usa bullets accionables y tono directo.\n"
+    "CONTEXTO:\n"
+)
+
+ANALYZE_STREAM_PROMPT = (
+    "Eres consultor comercial senior dentro de un CRM de presupuestos.\n"
+    "Analiza SOLO el contenido del bloque CONTEXTO. No inventes datos.\n"
+    "Responde en español.\n"
+    "Responde de forma breve, directa y al grano.\n"
+    "No escribas introducciones largas ni recomendaciones genéricas.\n"
+    "Si falta un dato, di 'no consta'.\n"
+    "Devuelve markdown con exactamente estas secciones y en este orden: ## Resumen rapido, ## Presupuestos prioritarios, ## Riesgos, ## Siguiente accion.\n"
+    "En cada sección usa 1 a 3 bullets máximo.\n"
+    "En prioridades, ordena por probabilidad de cierre, estado, importe, antiguedad y fecha de entrega.\n"
+    "Usa bullets accionables y tono directo.\n"
+    "CONTEXTO:\n"
+)
+
+CHAT_PROMPT = (
+    "Eres el asistente comercial integrado en un CRM de presupuestos.\n"
+    "Responde en español y en markdown limpio.\n"
+    "Responde de forma breve, directa y al grano.\n"
+    "No des explicaciones largas ni relleno.\n"
+    "Usa solo el contenido del bloque CONTEXTO como base factual. No inventes datos.\n"
+    "Da recomendaciones prácticas y orientadas a venta.\n"
+    "CONTEXTO:\n"
+)
+
+DRAFT_SUMMARY_PROMPT = (
+    "Redacta un RESUMEN DEL PRESUPUESTO en español para pegarlo en el campo de notas.\n"
+    "No escribas un email, no saludes al cliente y no uses despedidas.\n"
+    "No incluyas encabezados de ningún tipo. No uses markdown, asteriscos, guiones ni numeros con punto.\n"
+    "Escribe en 2 o 3 parrafos naturales y fluidos, breves y al grano.\n"
+    "Incluye qué incluye la propuesta, el importe total y el plazo de entrega.\n"
+    "El tono debe ser de resumen comercial interno, no de correo.\n"
+    "CONTEXTO:\n"
+)
+
+SUMMARY_PROMPT = (
+    "Resume este presupuesto en espanol para que un cliente lo entienda rapido.\n"
+    "Usa 2 o 3 frases, ve al grano y destaca valor, importe y siguiente paso.\n"
+    "CONTEXTO:\n"
+)
+
+FOLLOWUP_PROMPT = (
+    "Redacta un email breve de seguimiento en espanol para este presupuesto.\n"
+    "Tono cercano, profesional y orientado a cierre. Devuelve solo el email, corto y sin explicaciones.\n"
+    "CONTEXTO:\n"
+)
+
+
+def deepinfra_generate(messages: list[dict[str, str]], fallback: str, max_tokens: int | None = None) -> str:
+    ensure_deepinfra_key()
+    prompt_tokens = estimate_prompt_tokens(messages)
+    reserved_cost = 0.0
+    max_tokens_to_send = max_tokens
+    if max_tokens is None:
+        max_tokens_to_send, reserved_cost = reserve_budget(prompt_tokens)
+    data = json.dumps(
+        {"model": DEEPINFRA_MODEL, "stream": False, "messages": messages, "max_tokens": max_tokens_to_send},
+        ensure_ascii=False,
+    ).encode()
+    headers = {"Content-Type": "application/json"}
+    if DEEPINFRA_API_KEY:
+        headers["Authorization"] = f"Bearer {DEEPINFRA_API_KEY}"
+    request = Request(DEEPINFRA_API_URL, data=data, headers=headers, method="POST")
+    try:
+        with urlopen(request, timeout=DEEPINFRA_TIMEOUT) as response:
             payload = json.loads(response.read().decode())
-            return (payload.get("response") or fallback).strip()
-    except (OSError, URLError, TimeoutError, json.JSONDecodeError):
-        return fallback
+            choices = payload.get("choices") or []
+            if choices:
+                message = choices[0].get("message") or {}
+                content = (message.get("content") or fallback).strip()
+                if not reserved_cost:
+                    max_tokens_to_send, reserved_cost = reserve_budget(prompt_tokens)
+                finalize_usage(reserved_cost, prompt_tokens, estimate_completion_tokens(content))
+                return content
+            if not reserved_cost:
+                max_tokens_to_send, reserved_cost = reserve_budget(prompt_tokens)
+            finalize_usage(reserved_cost, prompt_tokens, 0)
+            return fallback
+    except HTTPError as exc:
+        release_reservation(reserved_cost)
+        raise HTTPException(status_code=502, detail=http_error_detail(exc)) from exc
+    except (OSError, URLError, TimeoutError, json.JSONDecodeError, KeyError, IndexError) as exc:
+        release_reservation(reserved_cost)
+        raise HTTPException(status_code=502, detail="Error al consultar DeepInfra") from exc
 
 
-def ollama_stream(prompt: str, fallback: str) -> Any:
-    data = json.dumps({"model": OLLAMA_MODEL, "prompt": prompt, "stream": True}).encode()
-    request = Request(OLLAMA_URL, data=data, headers={"Content-Type": "application/json"}, method="POST")
-    emitted = False
-    try:
-        with urlopen(request, timeout=OLLAMA_TIMEOUT) as response:
-            for line in response:
-                if not line.strip():
-                    continue
-                payload = json.loads(line.decode())
-                chunk = payload.get("response", "")
-                if chunk:
-                    emitted = True
-                    yield chunk
-                if payload.get("done"):
-                    break
-    except (OSError, URLError, TimeoutError, json.JSONDecodeError):
-        if not emitted:
-            yield fallback
+def deepinfra_stream(messages: list[dict[str, str]], fallback: str, max_tokens: int | None = None) -> Any:
+    ensure_deepinfra_key()
+    prompt_tokens = estimate_prompt_tokens(messages)
+    reserved_cost = 0.0
+    max_tokens_to_send = max_tokens
+    if max_tokens is None:
+        max_tokens_to_send, reserved_cost = reserve_budget(prompt_tokens)
+
+    def iterator() -> Any:
+        nonlocal reserved_cost
+        data = json.dumps(
+            {"model": DEEPINFRA_MODEL, "stream": True, "messages": messages, "max_tokens": max_tokens_to_send},
+            ensure_ascii=False,
+        ).encode()
+        headers = {"Content-Type": "application/json"}
+        if DEEPINFRA_API_KEY:
+            headers["Authorization"] = f"Bearer {DEEPINFRA_API_KEY}"
+        request = Request(DEEPINFRA_API_URL, data=data, headers=headers, method="POST")
+        emitted = False
+        request_ok = False
+        completion_parts: list[str] = []
+        try:
+            with urlopen(request, timeout=DEEPINFRA_TIMEOUT) as response:
+                request_ok = True
+                for line in response:
+                    if not line.strip():
+                        continue
+                    decoded = line.decode().strip()
+                    if decoded.startswith("data: "):
+                        decoded = decoded[6:].strip()
+                    if not decoded or decoded == "[DONE]":
+                        if decoded == "[DONE]":
+                            break
+                        continue
+                    payload = json.loads(decoded)
+                    choices = payload.get("choices") or []
+                    if not choices:
+                        continue
+                    delta = choices[0].get("delta") or {}
+                    chunk = delta.get("content", "")
+                    if chunk:
+                        if chunk == "</s>":
+                            continue
+                        emitted = True
+                        completion_parts.append(chunk)
+                        yield chunk
+                    finish_reason = choices[0].get("finish_reason")
+                    if finish_reason:
+                        break
+        except HTTPError as exc:
+            if not emitted:
+                yield f"Error al consultar DeepInfra: {http_error_detail(exc)}"
+        except (OSError, URLError, TimeoutError, json.JSONDecodeError, KeyError, IndexError):
+            if not emitted:
+                yield "Error al consultar DeepInfra"
+        finally:
+            if request_ok:
+                if not reserved_cost:
+                    _, reserved_cost = reserve_budget(prompt_tokens)
+                finalize_usage(reserved_cost, prompt_tokens, estimate_completion_tokens("".join(completion_parts)))
+            else:
+                release_reservation(reserved_cost)
+
+    return iterator()
 
 
 def render_quotes_pdf(quotes: list[dict[str, Any]]) -> bytes:
@@ -437,77 +774,39 @@ def quote_excel(quote_id: int, payload: QuoteSnapshotIn) -> Response:
 def ai_analyze(payload: AiAnalyzeIn) -> dict[str, str]:
     quotes = [as_dict(quote) for quote in payload.quotes]
     context = quote_context(quotes)
-    total = sum(float(quote.get("total", 0)) for quote in quotes)
-    accepted = sum(1 for quote in quotes if quote.get("status") == "accepted")
     fallback = (
-        f"Analisis local: hay {len(quotes)} presupuesto(s), {accepted} aceptado(s) y un importe visible de {total:.2f} {CURRENCY}. "
-        "Prioriza contactar oportunidades enviadas, cerrar fechas de entrega y revisar presupuestos rechazados para ajustar propuesta."
+        "Analisis local: revisa el resumen de presupuestos visibles y prioriza oportunidades enviadas, fechas de entrega y riesgos comerciales."
     )
-    prompt = (
-        "Actua como consultor comercial senior dentro de un CRM de presupuestos. "
-        f"Hay exactamente {len(quotes)} presupuestos visibles, {accepted} aceptados, con un importe total de {total:.2f} {CURRENCY}. "
-        "Analiza estos presupuestos filtrados en espanol usando SOLO los datos reales que te doy. "
-        "NO uses '[insertar...]' ni placeholders ni texto generico. Escribe numeros reales del contexto. "
-        "Devuelve una respuesta clara con estas secciones: Resumen rapido, Presupuestos prioritarios, Riesgos, Siguiente accion. "
-        "En prioridades, ordena por probabilidad de cierre, estado, importe, antiguedad y fecha de entrega. "
-        "Usa bullets accionables y tono directo:\n\n"
-        f"{context or 'No hay datos visibles.'}"
-    )
-    return {"text": ollama_generate(prompt, fallback)}
+    messages = build_messages(ANALYZE_PROMPT, context or "{}")
+    return {"text": deepinfra_generate(messages, fallback)}
 
 
 @app.post("/api/ai/analyze/stream")
 def ai_analyze_stream(payload: AiAnalyzeIn) -> StreamingResponse:
     quotes = [as_dict(quote) for quote in payload.quotes]
     context = quote_context(quotes)
-    total = sum(float(quote.get("total", 0)) for quote in quotes)
-    accepted = sum(1 for quote in quotes if quote.get("status") == "accepted")
     fallback = (
-        f"Analisis local: hay {len(quotes)} presupuesto(s), {accepted} aceptado(s) y un importe visible de {total:.2f} {CURRENCY}. "
-        "Prioriza contactar oportunidades enviadas, cerrar fechas de entrega y revisar presupuestos rechazados para ajustar propuesta."
+        "Analisis local: revisa el resumen de presupuestos visibles y prioriza oportunidades enviadas, fechas de entrega y riesgos comerciales."
     )
-    prompt = (
-        "Actua como consultor comercial senior dentro de un CRM de presupuestos. "
-        f"Hay exactamente {len(quotes)} presupuestos visibles, {accepted} aceptados, con un importe total de {total:.2f} {CURRENCY}. "
-        "Analiza estos presupuestos filtrados en espanol usando SOLO los datos reales que te doy. "
-        "NO uses '[insertar...]' ni placeholders ni texto generico. Escribe numeros reales del contexto. "
-        "Devuelve markdown claro con secciones: ## Resumen rapido, ## Presupuestos prioritarios, ## Riesgos, ## Siguiente accion. "
-        "En prioridades, ordena por probabilidad de cierre, estado, importe, antiguedad y fecha de entrega. "
-        "Usa bullets accionables y tono directo:\n\n"
-        f"{context or 'No hay datos visibles.'}"
-    )
-    return StreamingResponse(ollama_stream(prompt, fallback), media_type="text/plain; charset=utf-8")
+    messages = build_messages(ANALYZE_STREAM_PROMPT, context or "{}")
+    return StreamingResponse(deepinfra_stream(messages, fallback), media_type="text/plain; charset=utf-8")
 
 
 @app.post("/api/ai/chat")
 def ai_chat(payload: AiChatIn) -> StreamingResponse:
     quotes = [as_dict(quote) for quote in payload.quotes]
     context = quote_context(quotes)
-    fallback = "No he podido generar una respuesta con Ollama ahora mismo. Revisa que el servicio local esté activo."
-    prompt = (
-        "Eres el asistente comercial integrado en un CRM de presupuestos. Responde en español, en markdown limpio, "
-        "con recomendaciones prácticas y sin inventar datos que no estén en el contexto. "
-        "Contexto de presupuestos visibles:\n"
-        f"{context or 'No hay presupuestos visibles.'}\n\n"
-        f"Pregunta del usuario: {payload.message}"
-    )
-    return StreamingResponse(ollama_stream(prompt, fallback), media_type="text/plain; charset=utf-8")
+    fallback = "No he podido generar una respuesta con la IA en la nube ahora mismo. Revisa la clave y la conectividad."
+    messages = build_messages(CHAT_PROMPT, f"{context or '{}'}\n\nPregunta del usuario: {payload.message}")
+    return StreamingResponse(deepinfra_stream(messages, fallback), media_type="text/plain; charset=utf-8")
 
 
 @app.post("/api/ai/quote-draft-summary/stream")
 def ai_quote_draft_summary_stream(payload: QuoteIn) -> StreamingResponse:
     context, client_name = quote_payload_context(payload)
     fallback = f"Resumen del presupuesto para {client_name}: propuesta por revisar con entrega prevista el {payload.delivery_date}."
-    prompt = (
-        "Redacta las notas de este presupuesto en español como si fuera un texto escrito por un comercial. "
-        "IMPORTANTE: NO incluyas encabezados de ningún tipo (ni 'Resumen para cliente', ni 'Valor principal', ni 'Importe y entrega', ni 'Siguiente paso', ni ningun otro). "
-        "NO uses markdown, ni asteriscos, ni guiones, ni numeros con punto. "
-        "Escribe en 3 o 4 parrafos naturales y fluidos, como si fuera un texto real de condiciones comerciales. "
-        "Incluye: que incluye la propuesta, el importe total y plazo de entrega, y un cierre que sea una afirmacion o propuesta, nunca una pregunta. "
-        "No termines con una pregunta.\n\n"
-        f"{context}"
-    )
-    return StreamingResponse(ollama_stream(prompt, fallback), media_type="text/plain; charset=utf-8")
+    messages = build_messages(DRAFT_SUMMARY_PROMPT, context)
+    return StreamingResponse(deepinfra_stream(messages, fallback), media_type="text/plain; charset=utf-8")
 
 
 @app.post("/api/quotes/{quote_id:int}/ai-summary")
@@ -517,11 +816,8 @@ def ai_quote_summary(quote_id: int, payload: QuoteSnapshotIn) -> dict[str, str]:
         f"{quote.get('number', f'Q-{quote_id}')} resume una propuesta para {quote.get('client_name', '')} por {float(quote.get('total', 0)):.2f} {CURRENCY}, "
         f"con entrega prevista el {quote.get('delivery_date') or 'sin fecha cerrada'}."
     )
-    prompt = (
-        "Resume este presupuesto en espanol para que un cliente lo entienda rapido. Usa 3 frases y destaca valor, importe y siguiente paso:\n\n"
-        f"{quote_context([quote])}"
-    )
-    return {"text": ollama_generate(prompt, fallback)}
+    messages = build_messages(SUMMARY_PROMPT, quote_context([quote]))
+    return {"text": deepinfra_generate(messages, fallback)}
 
 
 @app.post("/api/quotes/{quote_id:int}/ai-summary/stream")
@@ -531,12 +827,8 @@ def ai_quote_summary_stream(quote_id: int, payload: QuoteSnapshotIn) -> Streamin
         f"{quote.get('number', f'Q-{quote_id}')} resume una propuesta para {quote.get('client_name', '')} por {float(quote.get('total', 0)):.2f} {CURRENCY}, "
         f"con entrega prevista el {quote.get('delivery_date') or 'sin fecha cerrada'}."
     )
-    prompt = (
-        "Resume este presupuesto en espanol para que un cliente lo entienda rapido. Usa markdown breve, 3 frases, "
-        "y destaca valor, importe y siguiente paso:\n\n"
-        f"{quote_context([quote])}"
-    )
-    return StreamingResponse(ollama_stream(prompt, fallback), media_type="text/plain; charset=utf-8")
+    messages = build_messages(SUMMARY_PROMPT, quote_context([quote]))
+    return StreamingResponse(deepinfra_stream(messages, fallback), media_type="text/plain; charset=utf-8")
 
 
 @app.post("/api/quotes/{quote_id:int}/ai-followup")
@@ -546,11 +838,8 @@ def ai_quote_followup(quote_id: int, payload: QuoteSnapshotIn) -> dict[str, str]
         f"Hola {quote.get('client_name', '')}, te escribo para saber si has podido revisar el presupuesto {quote.get('number', f'Q-{quote_id}')}. "
         "Si te encaja, puedo resolver dudas y dejar cerrados los siguientes pasos."
     )
-    prompt = (
-        "Redacta un email breve de seguimiento en espanol para este presupuesto. Tono cercano, profesional y orientado a cierre:\n\n"
-        f"{quote_context([quote])}"
-    )
-    return {"text": ollama_generate(prompt, fallback)}
+    messages = build_messages(FOLLOWUP_PROMPT, quote_context([quote]))
+    return {"text": deepinfra_generate(messages, fallback)}
 
 
 @app.post("/api/quotes/{quote_id:int}/ai-followup/stream")
@@ -560,9 +849,5 @@ def ai_quote_followup_stream(quote_id: int, payload: QuoteSnapshotIn) -> Streami
         f"Hola {quote.get('client_name', '')}, te escribo para saber si has podido revisar el presupuesto {quote.get('number', f'Q-{quote_id}')}. "
         "Si te encaja, puedo resolver dudas y dejar cerrados los siguientes pasos."
     )
-    prompt = (
-        "Redacta un email breve de seguimiento en espanol para este presupuesto. "
-        "Tono cercano, profesional y orientado a cierre. Devuelve solo el email, sin explicaciones:\n\n"
-        f"{quote_context([quote])}"
-    )
-    return StreamingResponse(ollama_stream(prompt, fallback), media_type="text/plain; charset=utf-8")
+    messages = build_messages(FOLLOWUP_PROMPT, quote_context([quote]))
+    return StreamingResponse(deepinfra_stream(messages, fallback), media_type="text/plain; charset=utf-8")
